@@ -20,8 +20,9 @@ const BASE={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
 const pcOf=(l,a)=>(BASE[l]+(a==='#'?1:a==='b'?-1:0)+12)%12;
 function keyInfo(k){const m=String(k||'C').match(/^([A-G])([#b]?)(m?)/);if(!m)return{pc:0,minor:false};return{pc:pcOf(m[1],m[2]),minor:!!m[3]}}
 function flatsFor(pc,minor){const maj=minor?(pc+3)%12:pc;return [5,10,3,8,1].includes(maj)}
-function nn(pc,flats){pc=(pc%12+12)%12;return S.nota==='latin'?(flats?LFL:LSH)[pc]:(flats?FL:SH)[pc]}
-function keyLabel(k){const i=keyInfo(k);return nn(i.pc,flatsFor(i.pc,i.minor))+(i.minor?'m':'')}
+function nn(pc,flats){pc=(pc%12+12)%12;return (flats?FL:SH)[pc]}
+function dispChord(ch){if(S.nota!=='latin')return ch;return String(ch).replace(/(^|\/)([A-G])([#b]?)/g,(m,p,l,a)=>p+(a==='b'?LFL:LSH)[pcOf(l,a)])}
+function keyLabel(k){const i=keyInfo(k);return dispChord(nn(i.pc,flatsFor(i.pc,i.minor))+(i.minor?'m':''))}
 const CRX=/^([A-G])([#b]?)(.*?)(?:\/([A-G])([#b]?))?$/;
 function parseChord(s){const m=String(s).trim().match(CRX);if(!m)return null;return{r:pcOf(m[1],m[2]),suf:m[3],b:m[4]?pcOf(m[4],m[5]):null}}
 function tChord(s,semi,flats){const p=parseChord(s);if(!p)return s;return nn(p.r+semi,flats)+p.suf+(p.b!=null?'/'+nn(p.b+semi,flats):'')}
@@ -96,7 +97,7 @@ function renderBody(body,semi,flats){
     if(!/\[/.test(line)){out.push(`<div class="lyr">${esc(line)}</div>`);continue}
     const segs=parseLine(line),chordOnly=segs.every(s=>!s.t.trim());let h='';
     segs.forEach((s,si)=>{const c=s.c?tChord(s.c,semi,flats):'';const words=s.t.match(/\S+\s*|\s+/g)||[''];
-      words.forEach((w,i)=>{const cc=i===0?c:'';const mid=cc&&w&&!/\s$/.test(w)&&i===words.length-1&&si<segs.length-1&&/^\S/.test(segs[si+1].t);h+=`<span class="sg"><span class="ch"${cc?` data-c="${esc(cc)}"`:''}>${cc?esc(cc):' '}</span><span class="tx${mid?' mid':''}">${w?esc(w):' '}</span></span>`})});
+      words.forEach((w,i)=>{const cc=i===0?c:'';const mid=cc&&w&&!/\s$/.test(w)&&i===words.length-1&&si<segs.length-1&&/^\S/.test(segs[si+1].t);h+=`<span class="sg"><span class="ch"${cc?` data-c="${esc(cc)}"`:''}>${cc?esc(dispChord(cc)):' '}</span><span class="tx${mid?' mid':''}">${w?esc(w):' '}</span></span>`})});
     out.push(`<div class="ln${chordOnly?' only':''}">${h}</div>`)}
   return out.join('');
 }
@@ -122,7 +123,7 @@ function convertAbove(text){
 /* ---------- estado ---------- */
 const S={view:'lib',songs:new Map(),services:new Map(),live:null,q:'',svcId:null,editId:null,player:null,localKey:{},
   inst:lsGet('inst','ac'),nota:lsGet('nota','en'),fs:+lsGet('fs','24')||24,lyr:lsGet('lyr','0')==='1',follow:lsGet('follow','1')==='1',
-  leading:false,paused:false,cardKey:{},user:null,editors:new Set(),peers:0,dbState:'loading',songsReady:false,svcsReady:false};
+  leading:false,paused:false,cardKey:{},keyFilter:'',oq:'',odraft:null,ck:{pc:7,minor:false},det:new Set(),playing:null,user:null,editors:new Set(),peers:0,dbState:'loading',songsReady:false,svcsReady:false};
 let db=null,wake=null,auth=null,fsdb=null;
 const myMail=()=>String(S.user&&S.user.email||'').toLowerCase();
 const isAdmin=()=>!!(S.user&&S.admin);
@@ -134,7 +135,14 @@ function nextSunday(){const d=new Date();d.setDate(d.getDate()+((7-d.getDay())%7
 const chains={};function queue(path,fn){chains[path]=(chains[path]||Promise.resolve()).then(fn).catch(e=>{toast(errMsg(e));throw e}).catch(()=>{});return chains[path]}
 
 /* ---------- vistas ---------- */
-function setNav(){const ac=$('acct');if(ac)ac.textContent=S.user?(S.user.email.split('@')[0]+(canEdit()?' · editor':'')):'Entrar';const tm=$('navTeam');if(tm){tm.hidden=!isAdmin();tm.classList.toggle('on',S.view==='team')}$('navLib').classList.toggle('on',S.view==='lib'||S.view==='edit');$('navSvc').classList.toggle('on',S.view==='svcs'||S.view==='svc')}
+const NAVS=['lib','svcs','online','circle','team'];
+function setNav(){
+  const ac=$('acct');if(ac)ac.textContent=S.user?(S.user.displayName||S.user.email||'').split(/[ @]/)[0]:'Entrar';
+  const tm=$('nav-team');if(tm)tm.hidden=!isAdmin();
+  const cur=S.view==='edit'?'lib':S.view==='svc'?'svcs':S.view;
+  NAVS.forEach(v=>{const b=$('nav-'+v);if(b)b.classList.toggle('on',v===cur)});
+  const tl=$('themeLbl');if(tl)tl.textContent=document.documentElement.dataset.theme==='light'?'Modo noche':'Modo día';
+}
 function statusLine(){if(!db&&S.dbState==='none')return'<p class="status">Sin conexión con la base de datos: mostrando la copia guardada en este dispositivo.</p>';if(S.dbState==='slow')return'<p class="status">Conectando… lo que ves puede estar desactualizado.</p>';return''}
 function render(){
   setNav();const app=$('app');
@@ -143,6 +151,8 @@ function render(){
   else if(S.view==='svc')app.innerHTML=viewSvc();
   else if(S.view==='edit'){app.innerHTML=viewEdit();bindEdit()}
   else if(S.view==='team')app.innerHTML=viewTeam();
+  else if(S.view==='online'){app.innerHTML=viewOnline();bindOnline()}
+  else if(S.view==='circle'){app.innerHTML=viewCircle()}
   if(S.view==='svc'&&!canEdit())document.querySelectorAll('.fs0 input,.fs0 select,.fs0 button:not([data-act=it-play])').forEach(e=>{e.disabled=true;if(/del|add-item/.test(e.dataset.act||''))e.hidden=true});
   if(S.view==='lib'){const i=$('q');i.addEventListener('input',()=>{S.q=i.value;$('songGrid').innerHTML=songCards()})}
   renderPlayer(true);updateLive();
@@ -151,43 +161,163 @@ const norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLo
 const hay=s=>norm(s.title+' '+s.artist+' '+String(s.body||'').replace(/\[[^\]]*\]/g,''));
 const matches=(s,q)=>{const w=norm(q).split(/\s+/).filter(Boolean);if(!w.length)return true;const h=hay(s);return w.every(x=>h.includes(x))};
 const teamKey=s=>s.playKey||s.key;
-const ssLink=q=>`<a href="https://www.cifraclub.com/?q=${encodeURIComponent(q)}" target="_blank" rel="noopener">Buscar «${esc(q)}» en Cifra Club</a> · <a href="https://acordes.lacuerda.net/busca.php?exp=${encodeURIComponent(q)}" target="_blank" rel="noopener">en LaCuerda</a> · <a href="https://songselect.ccli.com/search/results?search=${encodeURIComponent(q)}" target="_blank" rel="noopener">en SongSelect (CCLI)</a>`;
+const PAL=[['#ff6a3d','#5b1131'],['#2ed3b7','#123a5c'],['#ffc94d','#8a2d0c'],['#ff5d8f','#2a1450'],['#5ab8ff','#14284d'],['#f4a261','#264653'],['#ff8a5c','#1f3b4d'],['#e9c46a','#5b1131']];
+function hue(s){let h=0;for(const c of String(s||''))h=(h*31+c.charCodeAt(0))>>>0;return PAL[h%PAL.length]}
+const SOURCES=[
+  ['Cifra Club','Acordes y letras','CC','#f26b21',q=>`https://www.cifraclub.com/?q=${encodeURIComponent(q)}`],
+  ['LaCuerda','Acordes en español','LC','#1f78c8',q=>`https://acordes.lacuerda.net/busca.php?exp=${encodeURIComponent(q)}`],
+  ['SongSelect','Con licencia CCLI','CCLI','#0f8f7a',q=>`https://songselect.ccli.com/search/results?search=${encodeURIComponent(q)}`],
+  ['Google','Acordes en la web','G','#4b5563',q=>`https://www.google.com/search?q=${encodeURIComponent(q+' acordes')}`],
+  ['YouTube','Escúchala','▶','#e11d48',q=>`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`]];
+const srcLinks=q=>SOURCES.map(([n,d,ic,col,u])=>`<a class="src" href="${u(q)}" target="_blank" rel="noopener"><i style="background:${col}">${ic}</i><span><b>${n}</b><small>${d}</small></span></a>`).join('');
+const ssLink=q=>SOURCES.slice(0,3).map(([n,,,,u])=>`<a href="${u(q)}" target="_blank" rel="noopener">${n}</a>`).join(' · ');
 function songCards(){
-  const q=S.q.trim();const list=songsSorted().filter(s=>matches(s,q));
-  if(!list.length)return`<div class="empty">${S.songs.size?'Ninguna canción coincide con la búsqueda.<br><br>'+ssLink(q)+'<br><span class="note">Ábrela, copia la letra con acordes y pégala en «Nueva canción»: se acomoda sola, con su tono.</span>':(S.songsReady?('Todavía no hay canciones.'+(isAdmin()?'<br><br><button class="pri" data-act="seed">Importar canciones de ejemplo</button>':'')):S.dbState==='none'?'No se pudo conectar con la base de datos. Revisa la conexión.':'Cargando el repertorio…')}</div>`;
-  return list.map(s=>{const first=String(s.body||'').split(/\n/).map(l=>l.replace(/\[[^\]]*\]/g,'')).find(l=>l.trim()&&!sectionName(l))||'';
-    return`<div class="card"><div class="top2"><div><h3>${esc(s.title||'Sin título')}</h3><div class="meta">${esc(s.artist||'Artista desconocido')}${s.bpm?' · '+esc(s.bpm)+' BPM':''}</div></div><span class="key" title="Tono del equipo">${esc(keyLabel(teamKey(s)))}</span></div>
-    <div class="prev">${esc(first)}</div><div class="acts"><label class="tono">Tocar en<select data-act="card-key" data-id="${esc(s.id)}" aria-label="Tono para tocar">${keyOptions(s.key,S.cardKey[s.id]||teamKey(s))}</select></label><button class="pri" data-act="play" data-id="${esc(s.id)}">Abrir</button>${canEdit()?`<button data-act="edit" data-id="${esc(s.id)}">Editar</button>`:''}</div></div>`}).join('');
+  const q=S.q.trim();let list=songsSorted().filter(s=>matches(s,q));
+  if(S.keyFilter)list=list.filter(s=>keyInfo(teamKey(s)).pc===keyInfo(S.keyFilter).pc&&keyInfo(teamKey(s)).minor===keyInfo(S.keyFilter).minor);
+  if(!list.length){
+    if(S.songs.size)return`<div class="empty"><h3>No está en el repertorio${q?` «${esc(q)}»`:''}</h3><p>Búscala en línea, copia la letra con acordes y pégala: se acomoda sola.</p><button class="pri" data-act="go-online"><svg><use href="#i-web"/></svg>Buscar «${esc(q||'canción')}» en línea</button></div>`;
+    return`<div class="empty">${S.songsReady?`<h3>Tu repertorio está vacío</h3><p>Agrega la primera canción o búscala en línea.</p>${isAdmin()?'<button class="pri" data-act="seed">Importar himnos de ejemplo</button>':''}`:S.dbState==='none'?'No se pudo conectar con la base de datos. Revisa la conexión.':'Cargando el repertorio…'}</div>`}
+  return list.map(s=>{const [c1,c2]=hue(s.title);const first=String(s.body||'').split(/\n/).map(l=>l.replace(/\[[^\]]*\]/g,'')).find(l=>l.trim()&&!sectionName(l))||'';
+    return`<article class="cover"><button class="art" style="--c1:${c1};--c2:${c2}" data-act="play" data-id="${esc(s.id)}" aria-label="Abrir ${esc(s.title)}"><span class="playglyph"><svg><use href="#i-play"/></svg></span><span class="bigkey">${esc(keyLabel(teamKey(s)))}</span><h3>${esc(s.title||'Sin título')}</h3><span class="by">${esc(s.artist||'Artista desconocido')}</span></button>
+    <div class="cbody"><div class="prev">${esc(first)}</div><div class="cacts"><label class="tono">Tocar en<select data-act="card-key" data-id="${esc(s.id)}" aria-label="Tono para tocar">${keyOptions(s.key,S.cardKey[s.id]||teamKey(s))}</select></label>${canEdit()?`<button class="ghost" data-act="edit" data-id="${esc(s.id)}" aria-label="Editar"><svg><use href="#i-edit"/></svg></button>`:''}</div></div></article>`}).join('');
 }
-function viewLib(){return`<div class="hero"><div><h1>Canciones</h1><p>${S.songs.size} en el repertorio. Abre una para cambiar el tono y ver los acordes de tu instrumento.</p></div>
-  <div class="row"><input id="q" class="search" type="search" placeholder="Buscar título, artista o letra" value="${esc(S.q)}" aria-label="Buscar">${canEdit()?'<button class="pri" data-act="new-song">Nueva canción</button>':''}</div></div>${statusLine()}<div class="grid" id="songGrid">${songCards()}</div>`}
+function viewLib(){
+  const keys=[...new Set(songsSorted().map(s=>keyLabel(teamKey(s))))];const ks=[...new Map(songsSorted().map(s=>[keyLabel(teamKey(s)),teamKey(s)])).entries()];
+  return`<section class="hero"><div class="eyebrow">${S.songs.size} canciones · ${S.services.size} servicios</div><h1>Repertorio</h1><p>Abre una canción, elige el tono de quien canta y mira los acordes de tu instrumento. Si no la tienes, búscala en línea y agrégala en segundos.</p>
+  <div class="row"><div class="searchbox"><svg><use href="#i-search"/></svg><input id="q" type="search" placeholder="Busca por título, artista o una frase de la letra" value="${esc(S.q)}" aria-label="Buscar"></div>${canEdit()?'<button class="pri" data-act="new-song"><svg><use href="#i-plus"/></svg>Nueva canción</button>':''}<button data-act="go-online"><svg><use href="#i-web"/></svg>Buscar en línea</button></div></section>
+  ${statusLine()}${ks.length>1?`<div class="chips" role="group" aria-label="Filtrar por tono"><button data-act="kfilter" data-k="" class="${S.keyFilter?'':'on'}">Todos los tonos</button>${ks.sort((a,b)=>keyInfo(a[1]).pc-keyInfo(b[1]).pc).map(([l,k])=>`<button data-act="kfilter" data-k="${esc(k)}" class="${S.keyFilter&&keyLabel(S.keyFilter)===l?'on':''}">${esc(l)}</button>`).join('')}</div>`:''}
+  <div class="grid" id="songGrid">${songCards()}</div>`}
 function viewSvcs(){
   const list=svcsSorted();
-  return`<div class="hero"><div><h1>Servicios</h1><p>Planea el orden de las canciones y el tono de cada una. Desde aquí diriges en vivo.</p></div>${canEdit()?'<button class="pri" data-act="new-svc">Nuevo servicio</button>':''}</div>${statusLine()}
-  <div class="grid">${list.length?list.map(v=>`<button class="card" data-act="open-svc" data-id="${esc(v.id)}"><div class="meta">${esc(fmtDate(v.date))}</div><h3>${esc(v.name||'Servicio')}</h3><div class="meta">${(v.items||[]).length} canciones${S.live?.active&&S.live.serviceId===v.id?' · <b style="color:var(--acc)">En vivo ahora</b>':''}</div></button>`).join(''):`<div class="empty">${S.svcsReady?'No hay servicios planeados. Crea el primero.':'Cargando…'}</div>`}</div>`}
+  return`<section class="hero"><div class="eyebrow">Planeación</div><h1>Servicios</h1><p>Arma el orden de las canciones, el tono de cada voz y dirige en vivo: cuando cambias de canción o bajas la letra, todas las tabletas te siguen.</p>${canEdit()?'<div class="row"><button class="pri" data-act="new-svc"><svg><use href="#i-plus"/></svg>Nuevo servicio</button></div>':''}</section>${statusLine()}
+  <div class="svcgrid">${list.length?list.map(v=>{const m=String(v.date||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);const dt=m?new Date(+m[1],m[2]-1,+m[3]):null;
+   return`<button class="svccard" data-act="open-svc" data-id="${esc(v.id)}"><span class="cal"><b>${dt?dt.getDate():'–'}</b><span>${dt?dt.toLocaleDateString('es',{month:'short'}):''}</span></span><span><span class="note">${esc(fmtDate(v.date))}</span><h3>${esc(v.name||'Servicio')}</h3><span class="note">${(v.items||[]).length} canciones</span>${S.live?.active&&S.live.serviceId===v.id?' <span class="livetag"><span class="dot"></span>En vivo</span>':''}</span></button>`}).join(''):`<div class="empty">${S.svcsReady?'<h3>No hay servicios planeados</h3>Crea el primero.':'Cargando…'}</div>`}</div>`}
 function keyOptions(orig,sel){const minor=keyInfo(orig).minor,list=minor?KEYS_MIN:KEYS_MAJ;const si=keyInfo(sel);return list.map(k=>{const i=keyInfo(k);return`<option value="${k}"${i.pc===si.pc?' selected':''}>${esc(keyLabel(k))}</option>`}).join('')}
 function viewSvc(){
   const v=S.services.get(S.svcId);if(!v)return`<div class="empty">Este servicio ya no existe. <button data-act="nav" data-v="svcs">Volver</button></div>`;
   const items=v.items||[];
-  return`<div class="hero"><div><button class="ghost" data-act="nav" data-v="svcs">‹ Servicios</button><h1 style="margin-top:10px">${esc(v.name||'Servicio')}</h1><p>${esc(fmtDate(v.date))}</p></div>
-   <div class="row"><button data-act="rehearse" ${items.length?'':'disabled'}>Ensayar</button>${canEdit()?`<button class="pri" data-act="lead" ${items.length?'':'disabled'}>Dirigir en vivo</button>`:''}</div></div>
-   <div class="fs0"><div class="form" style="margin-bottom:18px"><label class="w2">Nombre<input id="svName" value="${esc(v.name)}"></label><label>Fecha<input id="svDate" type="date" value="${esc(v.date)}"></label><label>Notas<input id="svNotes" value="${esc(v.notes||'')}" placeholder="Ej. Santa Cena"></label></div>
-   <div class="svc">${items.map((it,i)=>{const s=S.songs.get(it.songId);return`<div class="item"><div class="n">${i+1}</div><div class="t"><b>${esc(s?s.title:'Canción eliminada')}</b><br><span>${esc(s?s.artist:'')}${s?' · original '+esc(keyLabel(s.key)):''}</span></div>
-     <div class="ctl"><select data-act="it-key" data-i="${i}" aria-label="Tono">${s?keyOptions(s.key,it.key||s.key):''}</select><input data-act="it-who" data-i="${i}" value="${esc(it.who||'')}" placeholder="Voz / quién dirige" aria-label="Quién canta"><button data-act="it-up" data-i="${i}" aria-label="Subir" ${i?'':'disabled'}>↑</button><button data-act="it-down" data-i="${i}" aria-label="Bajar" ${i<items.length-1?'':'disabled'}>↓</button><button data-act="it-play" data-i="${i}">Abrir</button><button data-act="it-del" data-i="${i}" aria-label="Quitar">✕</button></div></div>`}).join('')||'<div class="empty">Agrega las canciones de este servicio.</div>'}</div>
-   <div class="row" style="margin-top:14px"><button class="pri" data-act="add-item">Agregar canción</button><button class="ghost" data-act="del-svc" style="margin-inline-start:auto">Eliminar servicio</button></div></div>`}
+  return`<section class="hero"><button data-act="nav" data-v="svcs">‹ Servicios</button><h1 style="margin-top:16px">${esc(v.name||'Servicio')}</h1><p>${esc(fmtDate(v.date))} · ${items.length} canciones</p>
+   <div class="row"><button data-act="rehearse" ${items.length?'':'disabled'}><svg><use href="#i-play"/></svg>Ensayar</button>${canEdit()?`<button class="pri" data-act="lead" ${items.length?'':'disabled'}><span class="dot"></span>Dirigir en vivo</button>`:''}</div></section>
+   <div class="fs0"><div class="panel form" style="margin-bottom:18px"><label class="w2">Nombre<input id="svName" value="${esc(v.name)}"></label><label>Fecha<input id="svDate" type="date" value="${esc(v.date)}"></label><label>Notas<input id="svNotes" value="${esc(v.notes||'')}" placeholder="Ej. Santa Cena"></label></div>
+   <div class="setlist">${items.map((it,i)=>{const s=S.songs.get(it.songId);return`<div class="item"><div class="n">${i+1}</div><div class="t"><b>${esc(s?s.title:'Canción eliminada')}</b><span>${esc(s?s.artist:'')}${s?' · original '+esc(keyLabel(s.key)):''}</span></div>
+     <div class="ctl"><select data-act="it-key" data-i="${i}" aria-label="Tono">${s?keyOptions(s.key,it.key||s.key):''}</select><input data-act="it-who" data-i="${i}" value="${esc(it.who||'')}" placeholder="Voz / quién dirige" aria-label="Quién canta"><button data-act="it-up" data-i="${i}" aria-label="Subir" ${i?'':'disabled'}>↑</button><button data-act="it-down" data-i="${i}" aria-label="Bajar" ${i<items.length-1?'':'disabled'}>↓</button><button class="pri" data-act="it-play" data-i="${i}" aria-label="Abrir"><svg><use href="#i-play"/></svg></button><button class="ghost" data-act="it-del" data-i="${i}" aria-label="Quitar">✕</button></div></div>`}).join('')||'<div class="empty">Agrega las canciones de este servicio.</div>'}</div>
+   <div class="row" style="margin-top:14px"><button class="pri" data-act="add-item"><svg><use href="#i-plus"/></svg>Agregar canción</button><button class="ghost" data-act="del-svc" style="margin-inline-start:auto">Eliminar servicio</button></div></div>`}
+function editorFields(d,pre){return`<label class="w2">Título<input id="${pre}Title" required value="${esc(d.title)}"></label><label class="w2">Artista<input id="${pre}Artist" value="${esc(d.artist)}"></label>
+  <label>Tono original<select id="${pre}Key">${[...KEYS_MAJ,...KEYS_MIN].map(k=>`<option value="${k}"${k===d.key?' selected':''}>${esc(keyLabel(k))}</option>`).join('')}</select></label><label>BPM<input id="${pre}Bpm" inputmode="numeric" value="${esc(d.bpm||'')}"></label>`}
 function viewEdit(){
   const s=S.editId?S.songs.get(S.editId):null,d=s||{title:'',artist:'',key:'G',bpm:'',body:''};
-  return`<div class="hero"><div><button class="ghost" data-act="nav" data-v="lib">‹ Canciones</button><h1 style="margin-top:10px">${s?'Editar canción':'Nueva canción'}</h1></div></div>
-  <form class="form" id="edForm"><label class="w2">Título<input id="edTitle" required value="${esc(d.title)}"></label><label class="w2">Artista<input id="edArtist" value="${esc(d.artist)}"></label>
-  <label>Tono original<select id="edKey">${[...KEYS_MAJ,...KEYS_MIN].map(k=>`<option value="${k}"${k===d.key?' selected':''}>${esc(keyLabel(k))}</option>`).join('')}</select></label><label>BPM<input id="edBpm" inputmode="numeric" value="${esc(d.bpm||'')}"></label>
-  <div class="help w2">Escribe el acorde entre corchetes justo antes de la sílaba: <code>[G]Santo, [D]santo</code>. Las secciones van entre llaves: <code>{Coro}</code>. ¿Copiaste una canción con los acordes en la línea de arriba? Pégala aquí y se convierte sola (o toca «Convertir»).<div id="ssl" style="margin-top:6px"></div></div>
+  return`<section class="hero"><button data-act="nav" data-v="lib">‹ Repertorio</button><h1 style="margin-top:16px">${s?'Editar canción':'Nueva canción'}</h1><p>Pega la canción con los acordes arriba de la letra y se acomoda sola.</p></section>
+  <form class="panel form" id="edForm">${editorFields(d,'ed')}
+  <div class="help w2">Acorde entre corchetes antes de la sílaba: <code>[G]Santo, [D]santo</code>. Secciones entre llaves: <code>{Coro}</code>.<div id="ssl" style="margin-top:6px"></div></div>
   <label class="w4">Letra y acordes<textarea id="edBody" spellcheck="false">${esc(d.body)}</textarea></label>
-  <div class="row w4"><button type="button" data-act="convert">Convertir acordes de arriba</button><button type="submit" class="pri">Guardar</button><button type="button" class="ghost" data-act="nav" data-v="lib">Cancelar</button>${s?'<button type="button" class="ghost" data-act="del-song" style="margin-inline-start:auto">Eliminar</button>':''}</div></form>
-  <p class="note">Respeta los derechos de autor: agrega canciones que tu iglesia tenga licencia para usar (por ejemplo, con CCLI).</p>`}
-function setKeyFrom(k){if(!k)return;const i=keyInfo(k);const list=i.minor?KEYS_MIN:KEYS_MAJ;const m=list.find(x=>keyInfo(x).pc===i.pc);if(m&&$('edKey'))$('edKey').value=m}
+  <div class="row w4"><button type="button" data-act="convert">Convertir acordes de arriba</button><button type="submit" class="pri">Guardar</button><button type="button" class="ghost" data-act="nav" data-v="lib">Cancelar</button>${s?'<button type="button" class="ghost" data-act="del-song" style="margin-inline-start:auto">Eliminar</button>':''}</div></form>`}
+function setKeyFrom(k,id){if(!k)return;const i=keyInfo(k);const list=i.minor?KEYS_MIN:KEYS_MAJ;const m=list.find(x=>keyInfo(x).pc===i.pc);const el=$(id||'edKey');if(m&&el)el.value=m}
+function autoConvert(t,keyId,after){t.addEventListener('paste',()=>{setTimeout(()=>{const v=t.value;const lines=v.replace(/\t/g,'    ').split(/\r?\n/);if(lines.some(isChordLine)||/^\s*tom\s*:/im.test(v)){t.value=convertAbove(v);setKeyFrom(convertAbove.key,keyId);toast('Acordes acomodados automáticamente. Revisa que quedaron en su lugar.')}after&&after()},0)})}
 function bindEdit(){$('edForm').addEventListener('submit',e=>{e.preventDefault();saveSong()});
-  const t=$('edBody');t.addEventListener('paste',()=>{const was=t.value;setTimeout(()=>{const v=t.value;const lines=v.replace(/\t/g,'    ').split(/\r?\n/);if(lines.some(isChordLine)||/^\s*tom\s*:/im.test(v)){t.value=convertAbove(v);setKeyFrom(convertAbove.key);toast('Convertí los acordes automáticamente. Revisa que quedaron en su lugar.')}},0)});
-  const ti=$('edTitle'),ln=$('ssl');const upd=()=>{ln.innerHTML=ti.value.trim()?ssLink(ti.value.trim()):''};ti.addEventListener('input',upd);upd()}
+  autoConvert($('edBody'),'edKey');
+  const ti=$('edTitle'),ln=$('ssl');const upd=()=>{ln.innerHTML=ti.value.trim()?'Buscar acordes en '+ssLink(ti.value.trim()):''};ti.addEventListener('input',upd);upd()}
+
+/* ---------- buscar en línea ---------- */
+function viewOnline(){
+  const q=S.oq||'';const d=S.odraft||{title:'',artist:'',key:'G',bpm:'',body:''};
+  return`<section class="hero"><div class="eyebrow">Buscar en línea</div><h1>Trae cualquier canción</h1><p>Búscala en tu sitio de acordes favorito, copia la letra con acordes y pégala aquí. La app acomoda los acordes, toma el tono y la guarda para todo el equipo.</p>
+   <div class="row"><div class="searchbox"><svg><use href="#i-search"/></svg><input id="oq" type="search" placeholder="Nombre de la canción o artista" value="${esc(q)}" aria-label="Canción a buscar"></div></div></section>
+  <div class="steps">
+   <div class="panel"><h2><span class="step-n">1</span>Búscala</h2><p class="note">Se abre en otra pestaña. Copia desde el título hasta el final de la letra.</p><div class="sources" id="srcs">${srcLinks(q||'alabanza')}</div>
+    <div class="help" style="margin-top:14px"><b>Consejo:</b> en Cifra Club o LaCuerda mantén presionado el texto, elige «Seleccionar todo» o arrastra, y copia. No importa si se copian otras cosas: puedes borrarlas en la vista previa.</div></div>
+   <div class="panel"><h2><span class="step-n">2</span>Pégala aquí</h2>
+    <form class="form" id="onForm" style="margin-top:14px">${editorFields(d,'on')}
+    <label class="w4">Letra con acordes<textarea id="onBody" spellcheck="false" placeholder="Pega aquí la canción copiada…" style="min-height:220px">${esc(d.body)}</textarea></label>
+    <div class="row w4">${canEdit()?'<button class="pri" type="submit">Guardar en el repertorio</button>':'<span class="note">Para guardarla en el repertorio, entra con una cuenta de editor.</span>'}<button type="button" data-act="convert-on">Acomodar acordes</button><button type="button" class="ghost" data-act="clear-on">Borrar</button></div></form></div>
+  </div>
+  <div class="sec-title"><h2><span class="step-n">3</span>Vista previa</h2><span class="note">Así se verá en las tabletas</span></div>
+  <div class="preview" id="onPrev"></div>`}
+function bindOnline(){
+  const q=$('oq');q.addEventListener('input',()=>{S.oq=q.value;$('srcs').innerHTML=srcLinks(q.value.trim()||'alabanza')});
+  q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const a=document.querySelector('#srcs a');if(a)a.click()}});
+  const t=$('onBody');const keep=()=>{S.odraft={title:$('onTitle').value,artist:$('onArtist').value,key:$('onKey').value,bpm:$('onBpm').value,body:t.value};prevOnline()};
+  autoConvert(t,'onKey',()=>{guessTitle();keep()});
+  ['onTitle','onArtist','onKey','onBpm','onBody'].forEach(id=>$(id).addEventListener('input',keep));$('onKey').addEventListener('change',keep);
+  $('onForm').addEventListener('submit',e=>{e.preventDefault();saveOnline()});prevOnline()}
+function guessTitle(){const ti=$('onTitle');if(ti.value.trim())return;const q=($('oq').value||'').trim();if(q)ti.value=q.replace(/\b\w/g,c=>c.toUpperCase())}
+function prevOnline(){const p=$('onPrev');if(!p)return;const b=$('onBody').value;if(!b.trim()){p.innerHTML='<p class="note">Aquí aparecerá la canción con los acordes sobre la letra.</p>';return}const k=$('onKey').value,ki=keyInfo(k);p.innerHTML=`<div class="sheetb">${renderBody(b,0,flatsFor(ki.pc,ki.minor))}</div>`}
+function saveOnline(){if(!need())return;const title=$('onTitle').value.trim();if(!title){toast('Escribe el título.');$('onTitle').focus();return}
+  const body=$('onBody').value;if(!body.trim()){toast('Pega la letra con acordes.');return}
+  const final=/\[[A-G]/.test(body)?body:convertAbove(body);
+  const d={title,artist:$('onArtist').value.trim(),key:$('onKey').value,bpm:$('onBpm').value.trim(),body:final,createdAt:Date.now(),updatedAt:Date.now(),source:'web'};
+  const id='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);S.songs.set(id,{id,...d});queue('songs/'+id,()=>db.doc('songs/'+id).set(d));
+  S.odraft=null;S.oq='';toast('«'+title+'» ya está en el repertorio');openPlayer({songId:id})}
+
+/* ---------- círculo armónico ---------- */
+const FIFTHS=[0,7,2,9,4,11,6,1,8,3,10,5];
+const DEG_MAJ=[['I',0,'maj','Tónica','t'],['ii',2,'m','Subdominante','s'],['iii',4,'m','Tónica','t'],['IV',5,'maj','Subdominante','s'],['V',7,'maj','Dominante','d'],['vi',9,'m','Tónica (relativa menor)','t'],['vii°',11,'dim','Dominante','d']];
+const DEG_MIN=[['i',0,'m','Tónica','t'],['ii°',2,'dim','Subdominante','s'],['III',3,'maj','Tónica (relativa mayor)','t'],['iv',5,'m','Subdominante','s'],['v',7,'m','Dominante','d'],['V',7,'maj','Dominante (armónica)','d'],['VI',8,'maj','Subdominante','s'],['VII',10,'maj','Dominante','d']];
+const PROG_MAJ=[['La más usada en adoración','I V vi IV'],['Clásica de himno','I IV V I'],['Balada','I vi IV V'],['Emotiva','vi IV I V'],['Alabanza alegre','I IV vi V'],['Gospel / jazz','ii V I'],['Puente que sube','IV V vi'],['Cierre con fuerza','IV V I']];
+const PROG_MIN=[['Épica','i VI III VII'],['Clásica menor','i iv V i'],['Descendente','i VII VI V'],['Moderna','i VI VII i']];
+const cname=(pc,q,fl)=>nn(pc,fl)+({maj:'',m:'m',dim:'dim'}[q]);
+function degChords(){const k=S.ck,deg=k.minor?DEG_MIN:DEG_MAJ,fl=flatsFor(k.pc,k.minor);return deg.map(([rn,iv,q,fn,cl])=>({rn,ch:cname(k.pc+iv,q,fl),fn,cl}))}
+function wheelSVG(){
+  const k=S.ck,W=500,c=W/2,R1=238,R2=172,R3=112,R4=62;const fl=x=>flatsFor(x,false);
+  const majPc=k.minor?(k.pc+3)%12:k.pc;const idx=FIFTHS.indexOf(majPc);
+  const role=i=>{const d=(i-idx+12)%12;return d===0?'t':d===1?'d':d===11?'s':null};
+  const arc=(r0,r1,a0,a1)=>{const p=(r,a)=>[c+r*Math.sin(a),c-r*Math.cos(a)];const [x0,y0]=p(r1,a0),[x1,y1]=p(r1,a1),[x2,y2]=p(r0,a1),[x3,y3]=p(r0,a0);return`M${x0} ${y0}A${r1} ${r1} 0 0 1 ${x1} ${y1}L${x2} ${y2}A${r0} ${r0} 0 0 0 ${x3} ${y3}Z`};
+  const COL={t:'var(--acc)',s:'var(--gold)',d:'var(--teal)'};let s=`<svg class="wheel" viewBox="0 0 ${W} ${W}" role="img" aria-label="Círculo de quintas">`;
+  s+=`<circle cx="${c}" cy="${c}" r="${R1+6}" fill="var(--surface)" stroke="var(--line)"/>`;
+  FIFTHS.forEach((pc,i)=>{const a0=(i-.5)*Math.PI/6,a1=(i+.5)*Math.PI/6,am=i*Math.PI/6,r=role(i);
+    const selMaj=!k.minor&&pc===k.pc,selMin=k.minor&&((pc+9)%12)===k.pc;
+    s+=`<path class="seg" data-act="ckey" data-k="${pc}" data-m="0" d="${arc(R2,R1,a0+.01,a1-.01)}" fill="${r?COL[r]:'var(--surface2)'}" fill-opacity="${r?(selMaj?1:.8):1}" stroke="${selMaj?'var(--ink)':'none'}" stroke-width="3"/>`;
+    s+=`<path class="seg" data-act="ckey" data-k="${(pc+9)%12}" data-m="1" d="${arc(R3,R2-4,a0+.012,a1-.012)}" fill="${r?COL[r]:'var(--raise)'}" fill-opacity="${r?(selMin?1:.5):1}" stroke="${selMin?'var(--ink)':'none'}" stroke-width="3"/>`;
+    const tm=[c+(R1+R2)/2*Math.sin(am),c-(R1+R2)/2*Math.cos(am)],tn=[c+(R2+R3)/2*Math.sin(am),c-(R2+R3)/2*Math.cos(am)];
+    s+=`<text x="${tm[0]}" y="${tm[1]+9}" text-anchor="middle" font-size="26" fill="${r?'#120a10':'var(--ink)'}" style="font-family:var(--disp);font-weight:800">${esc(nn(pc,fl(pc)))}</text>`;
+    s+=`<text x="${tn[0]}" y="${tn[1]+6}" text-anchor="middle" font-size="17" fill="${r?'#120a10':'var(--mute)'}">${esc(nn((pc+9)%12,fl(pc))+'m')}</text>`;
+    const sig=[0,1,2,3,4,5,6,-5,-4,-3,-2,-1][i];const tr=[c+(R1+16)*Math.sin(am),c-(R1+16)*Math.cos(am)];
+  });
+  const bdim=(majPc+11)%12;
+  s+=`<circle cx="${c}" cy="${c}" r="${R4+44}" fill="var(--bg2)" stroke="var(--line)"/><text x="${c}" y="${c-22}" text-anchor="middle" font-size="14" fill="var(--mute)">Tono</text><text x="${c}" y="${c+18}" text-anchor="middle" font-size="38" fill="var(--ink)" style="font-family:var(--disp);font-weight:800">${esc(cname(k.pc,k.minor?'m':'maj',flatsFor(k.pc,k.minor)))}</text><text x="${c}" y="${c+44}" text-anchor="middle" font-size="13" fill="var(--mute)">${esc((k.minor?'relativo ':'relativo ')+cname(k.minor?(k.pc+3)%12:(k.pc+9)%12,k.minor?'maj':'m',flatsFor(k.pc,k.minor)))}</text>`;
+  return s+'</svg>'}
+function viewCircle(){
+  const k=S.ck,fl=flatsFor(k.pc,k.minor),dc=degChords(),deg=Object.fromEntries((k.minor?DEG_MIN:DEG_MAJ).map(d=>[d[0],d]));
+  const progs=(k.minor?PROG_MIN:PROG_MAJ).map(([n,p],pi)=>{const rns=p.split(' ');return`<div class="prog"><div class="pn"><b>${esc(n)}</b><small>${esc(p)}</small></div><div class="pc" id="pg${pi}">${rns.map(r=>{const d=deg[r];return`<span>${esc(cname(k.pc+d[1],d[2],fl))}<em>${esc(r)}</em></span>`}).join('')}</div><button class="playbtn" data-act="pplay" data-p="${pi}" aria-label="Escuchar progresión"><svg><use href="#i-${S.playing===pi?'stop':'play'}"/></svg></button></div>`}).join('');
+  const det=[...Array(12)].map((_,pc)=>[pc,'maj']).concat([...Array(12)].map((_,pc)=>[pc,'m']));
+  return`<section class="hero"><div class="eyebrow">Tocar de oído</div><h1>Círculo armónico</h1><p>Toca un tono en el círculo y verás los acordes que «viven» en él. Casi todas las canciones de alabanza usan solo estos acordes: aprende a escucharlos por su función y podrás seguir cualquier canción.</p></section>
+  <div class="circle-wrap"><div class="panel">${wheelSVG()}<div class="legend"><span><i style="background:var(--acc)"></i>Tónica: reposo, «casa»</span><span><i style="background:var(--gold)"></i>Subdominante: se aleja</span><span><i style="background:var(--teal)"></i>Dominante: pide volver</span></div>
+   <div class="row" style="margin-top:12px"><button data-act="cmode" class="${k.minor?'':'on'}">Mayor</button><button data-act="cmode" class="${k.minor?'on':''}">Menor</button><span class="note">Afuera mayores, adentro menores.</span></div></div>
+   <div><h2>Acordes de ${esc(cname(k.pc,k.minor?'m':'maj',fl))}</h2><p class="note">Toca un acorde para oírlo y ver cómo se forma en tu instrumento. Los números (I, IV, V…) son iguales en todos los tonos: así se transporta de oído.</p>
+    <div class="diat" id="diat">${dc.map((d,i)=>`<button class="deg ${d.cl}" data-act="cchord" data-c="${esc(d.ch)}" data-i="${i}"><span class="rn">${esc(d.rn)}</span><span class="cn">${esc(dispChord(d.ch))}</span><span class="fn">${esc(d.fn)}</span></button>`).join('')}</div></div></div>
+  <div class="sec-title"><h2>Progresiones para practicar</h2><span class="note">Escúchalas y trata de reconocerlas en las canciones</span></div>
+  <div class="progs">${progs}</div>
+  <div class="sec-title"><h2>¿En qué tono está la canción?</h2><button class="ghost" data-act="dclear">Limpiar</button></div>
+  <div class="panel"><p class="note" style="margin-top:0">Marca los acordes que escuchas o que ves en una cifra, y te digo en qué tono está.</p>
+   <div class="detect">${det.map(([pc,q])=>{const n=cname(pc,q,flatsFor(pc,q==='m'));return`<button data-act="dtoggle" data-c="${pc}${q}" class="${S.det.has(pc+q)?'on':''}">${esc(dispChord(n))}</button>`}).join('')}</div>
+   <div class="result">${detectResult()}</div></div>
+  <div class="sec-title"><h2>Cómo sacar una canción de oído</h2></div>
+  <div class="tips">${[['1. Encuentra la nota de casa','Canta la última nota del coro. Casi siempre es la tónica: ese es el tono.'],['2. Sigue el bajo','La nota más grave suele ser la raíz del acorde. Búscala en el bajo o en la mano izquierda del piano.'],['3. Piensa en números','Si la canción va I–V–vi–IV en un tono, irá igual en cualquier otro. Solo cambian los nombres.'],['4. Escucha la tensión','Cuando la música «pide» volver a casa, estás en el V (dominante). Cuando descansa, en el I.'],['5. Mayor o menor','Los acordes mayores suenan brillantes; los menores (ii, iii, vi) suenan más íntimos.'],['6. Practica con el círculo','Toca las progresiones de arriba y canta encima. Tu oído aprende a reconocerlas.']].map(([t,d])=>`<div class="tip"><b>${t}</b>${d}</div>`).join('')}</div>`}
+function detectResult(){
+  if(!S.det.size)return'<span class="note">Marca al menos dos acordes.</span>';
+  const sel=[...S.det].map(x=>({pc:+x.match(/^\d+/)[0],q:x.replace(/^\d+/,'')}));const res=[];
+  for(let pc=0;pc<12;pc++){const set=DEG_MAJ.map(d=>((pc+d[1])%12)+d[2]);const hit=sel.filter(s=>set.includes(s.pc+s.q)).length;const tonic=sel.some(s=>s.pc===pc&&s.q==='maj');const rel=sel.some(s=>s.pc===(pc+9)%12&&s.q==='m');res.push({pc,hit,score:hit*10+(tonic?3:0)+(rel?1:0)})}
+  res.sort((a,b)=>b.score-a.score);const best=res.filter(r=>r.hit===sel.length).slice(0,3);const show=best.length?best:res.slice(0,2);
+  return(best.length?'':'<span class="note" style="width:100%">Ningún tono tiene todos esos acordes. Los más cercanos:</span>')+show.map(r=>{const fl=flatsFor(r.pc,false);return`<button data-act="ckey" data-k="${r.pc}" data-m="0"><b>${esc(dispChord(cname(r.pc,'maj',fl)))}</b><small>o ${esc(dispChord(cname((r.pc+9)%12,'m',fl)))} · ${r.hit}/${sel.length} acordes</small></button>`}).join('')}
+
+/* ---------- sonido ---------- */
+let AC=null;
+function ac(){if(!AC){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;AC=new C()}if(AC.state==='suspended')AC.resume();return AC}
+function playChord(ch,dur=1.6,when=0){
+  const a=ac();if(!a)return;const t=chordTones(ch);if(!t)return;const t0=a.currentTime+when+.02;
+  const mid=n=>440*Math.pow(2,(n-69)/12);const root=48+t.r;const bass=36+((t.b??t.r));
+  const notes=[bass,...t.iv.map(i=>root+i+(i>12?-12:0)).map(n=>n<52?n+12:n)];
+  const master=a.createGain();master.gain.value=.0001;master.connect(a.destination);
+  master.gain.exponentialRampToValueAtTime(.35,t0+.02);master.gain.exponentialRampToValueAtTime(.12,t0+.5);master.gain.exponentialRampToValueAtTime(.0001,t0+dur);
+  notes.forEach((n,i)=>{const o=a.createOscillator(),g=a.createGain();o.type=i===0?'sine':'triangle';o.frequency.value=mid(n);g.gain.value=i===0?.5:.22;o.connect(g).connect(master);o.start(t0+i*.012);o.stop(t0+dur+.05)});
+}
+let progTimer=[];
+function stopProg(){progTimer.forEach(clearTimeout);progTimer=[];S.playing=null;document.querySelectorAll('.pc span.now').forEach(e=>e.classList.remove('now'))}
+function playProg(pi){
+  if(S.playing===pi){stopProg();render();return}stopProg();S.playing=pi;render();
+  const k=S.ck,fl=flatsFor(k.pc,k.minor),deg=Object.fromEntries((k.minor?DEG_MIN:DEG_MAJ).map(d=>[d[0],d]));const p=(k.minor?PROG_MIN:PROG_MAJ)[pi][1].split(' ');
+  const step=1.25;const seq=[...p,...p];seq.forEach((r,j)=>{const d=deg[r];playChord(cname(k.pc+d[1],d[2],fl),step+.1,j*step);
+    progTimer.push(setTimeout(()=>{const sp=document.querySelectorAll('#pg'+pi+' span');sp.forEach((e,x)=>e.classList.toggle('now',x===j%p.length))},j*step*1000))});
+  progTimer.push(setTimeout(()=>{stopProg();if(S.view==='circle')render()},seq.length*step*1000+200))}
 
 /* ---------- reproductor ---------- */
 function playerCtx(){const p=S.player;if(!p)return null;if(p.serviceId){const v=S.services.get(p.serviceId);if(!v)return null;const items=v.items||[];const it=items[p.idx];if(!it)return null;return{svc:v,items,it,song:S.songs.get(it.songId),lk:p.serviceId+':'+p.idx}}return{song:S.songs.get(p.songId),lk:'s:'+p.songId}}
@@ -202,7 +332,7 @@ function renderPlayer(keep){
   const inst=[['pi','Piano'],['ac','Acústica'],['el','Eléctrica'],['ba','Bajo']];
   const n=c.items?c.items.length:0,i=S.player.idx;
   const nextSong=c.items&&c.items[i+1]?S.songs.get(c.items[i+1].songId):null;
-  L.innerHTML=`<div class="player"><div class="pbar"><button data-act="close-player">‹ Volver</button>
+  const [pc1,pc2]=hue(s.title);L.innerHTML=`<div class="player"><div class="pbar" style="--c1:${pc1};--c2:${pc2}"><button data-act="close-player">‹ Volver</button>
    <div class="pt"><h2>${esc(s.title)}</h2><p>${esc(s.artist||'')}${c.it&&c.it.who?' · '+esc(c.it.who):''} · original ${esc(keyLabel(s.key))}${s.bpm?' · '+esc(s.bpm)+' BPM':''}</p></div>
    ${c.items?`<div class="pnav"><button data-act="pprev" ${i?'':'disabled'} aria-label="Anterior">‹</button><span>${i+1} / ${n}</span><button data-act="pnext" ${i<n-1?'':'disabled'} aria-label="Siguiente">›</button></div>`:''}
    <div class="plive" id="plive"></div></div>
@@ -213,7 +343,7 @@ function renderPlayer(keep){
    <div class="seg"><button data-act="fs" data-d="-2" aria-label="Letra más pequeña">A−</button><button data-act="fs" data-d="2" aria-label="Letra más grande">A+</button></div>
    <button data-act="lyr" class="${S.lyr?'on':''}">Solo letra</button>
    <button data-act="nota">${S.nota==='latin'?'Do Re Mi':'C D E'}</button></div>
-   <div class="strip">${S.lyr?'':chords.map(ch=>`<button class="dg" data-act="chord" data-c="${esc(ch)}"><b>${esc(ch)}</b>${diagram(ch,S.inst,.62)}</button>`).join('')}</div>
+   <div class="strip">${S.lyr?'':chords.map(ch=>`<button class="dg" data-act="chord" data-c="${esc(ch)}"><b>${esc(dispChord(ch))}</b>${diagram(ch,S.inst,.62)}</button>`).join('')}</div>
    <div class="scroller" id="scroller"><div class="sheetb ${S.lyr?'lyronly':''}" style="--fs:${S.fs}px">${renderBody(s.body,semi,flats)}</div>
    ${nextSong?`<div class="endnext"><button class="pri" data-act="pnext">Siguiente: ${esc(nextSong.title)} ›</button></div>`:''}</div></div>`;
   const nsc=$('scroller');if(keep)nsc.scrollTop=frac*(nsc.scrollHeight-nsc.clientHeight);
@@ -274,8 +404,8 @@ let chordVi=0;
 function chordBox(ch){chordVi=0;const d=dialog('');const draw=()=>{const n=S.inst==='pi'||S.inst==='ba'?1:guitarVoicings(ch,S.inst==='el').length;
   const nm={pi:'Piano',ac:'Guitarra acústica',el:'Guitarra eléctrica',ba:'Bajo eléctrico'}[S.inst];
   const p=parseChord(ch);const extra=S.inst==='ba'?'<p class="note">R = nota del bajo. Los círculos vacíos son las otras notas del acorde.</p>':S.inst==='pi'&&p&&p.b!=null?'<p class="note">En dorado, la nota del bajo (mano izquierda).</p>':'';
-  d.firstChild.innerHTML=`<div class="big"><h3>${esc(ch)}</h3><p class="note">${nm}${n>1?` · posición ${chordVi%n+1} de ${n}`:''}</p>${diagram(ch,S.inst,S.inst==='pi'?1.6:2,chordVi)}${extra}</div><div class="row">${n>1?'<button data-x="next">Otra posición</button>':''}<button class="pri" data-x="close">Cerrar</button></div>`};
-  draw();d.addEventListener('click',e=>{const x=e.target.closest('[data-x]');if(!x)return;if(x.dataset.x==='next'){chordVi++;draw()}else d.remove()})}
+  d.firstChild.innerHTML=`<div class="big"><h3>${esc(dispChord(ch))}</h3><p class="note">${nm}${n>1?` · posición ${chordVi%n+1} de ${n}`:''}</p>${diagram(ch,S.inst,S.inst==='pi'?1.6:2,chordVi)}${extra}</div><div class="row" style="justify-content:center"><button data-x="snd"><svg><use href="#i-sound"/></svg>Escuchar</button>${n>1?'<button data-x="next">Otra posición</button>':''}<button class="pri" data-x="close">Cerrar</button></div>`};
+  draw();d.addEventListener('click',e=>{const x=e.target.closest('[data-x]');if(!x)return;if(x.dataset.x==='next'){chordVi++;draw()}else if(x.dataset.x==='snd')playChord(ch);else d.remove()})}
 function pickSong(fn){const d=dialog(`<h3>Agregar canción</h3><input id="pq" type="search" placeholder="Buscar" aria-label="Buscar"><div class="plist" id="pl"></div>`);
   const draw=()=>{const q=$('pq').value;$('pl').innerHTML=songsSorted().filter(s=>matches(s,q)).map(s=>`<button data-x="${esc(s.id)}"><span><b>${esc(s.title)}</b> <span class="note">${esc(s.artist||'')}</span></span><span class="key">${esc(keyLabel(teamKey(s)))}</span></button>`).join('')||'<p class="note">No hay canciones.</p>'};
   draw();$('pq').addEventListener('input',draw);$('pq').focus();d.addEventListener('click',e=>{const x=e.target.closest('[data-x]');if(x){fn(x.dataset.x);d.remove()}})}
@@ -293,7 +423,18 @@ function newSvc(){if(!need())return;const id='v'+Date.now().toString(36)+Math.ra
 /* ---------- eventos ---------- */
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,id=b.dataset.id,i=+b.dataset.i;
-  if(a==='nav'){S.view=b.dataset.v;render();scrollTo0()}
+  if(a==='nav'){stopProg();S.view=b.dataset.v;render();scrollTo0()}
+  else if(a==='go-online'){stopProg();S.oq=S.q||S.oq;S.view='online';render();scrollTo0()}
+  else if(a==='kfilter'){S.keyFilter=b.dataset.k;render()}
+  else if(a==='theme'){const r=document.documentElement;const nx=r.dataset.theme==='light'?'dark':'light';r.dataset.theme=nx;lsSet('theme',nx);setNav()}
+  else if(a==='ckey'){stopProg();S.ck={pc:+b.dataset.k,minor:b.dataset.m==='1'};S.view='circle';render()}
+  else if(a==='cmode'){stopProg();const k=S.ck;S.ck=k.minor?{pc:(k.pc+3)%12,minor:false}:{pc:(k.pc+9)%12,minor:true};render()}
+  else if(a==='cchord'){playChord(b.dataset.c);document.querySelectorAll('.deg.play').forEach(e=>e.classList.remove('play'));b.classList.add('play');chordBox(b.dataset.c)}
+  else if(a==='pplay')playProg(+b.dataset.p);
+  else if(a==='dtoggle'){const c=b.dataset.c;S.det.has(c)?S.det.delete(c):S.det.add(c);b.classList.toggle('on');document.querySelector('.result').innerHTML=detectResult()}
+  else if(a==='dclear'){S.det.clear();render()}
+  else if(a==='convert-on'){const t=$('onBody');t.value=convertAbove(t.value);setKeyFrom(convertAbove.key,'onKey');guessTitle();t.dispatchEvent(new Event('input'))}
+  else if(a==='clear-on'){S.odraft=null;render()}
   else if(a==='new-song'){S.editId=null;S.view='edit';render()}
   else if(a==='edit'){S.editId=id;S.view='edit';render();scrollTo0()}
   else if(a==='play'){if(S.cardKey[id])S.localKey['s:'+id]=S.cardKey[id];openPlayer({songId:id})}
@@ -321,7 +462,7 @@ document.addEventListener('click',e=>{
   else if(a==='inst'){S.inst=b.dataset.k;lsSet('inst',S.inst);renderPlayer(true)}
   else if(a==='fs'){S.fs=Math.max(14,Math.min(48,S.fs+ +b.dataset.d));lsSet('fs',S.fs);const sh=document.querySelector('.sheetb');if(sh)sh.style.setProperty('--fs',S.fs+'px')}
   else if(a==='lyr'){S.lyr=!S.lyr;lsSet('lyr',S.lyr?'1':'0');renderPlayer(true)}
-  else if(a==='nota'){S.nota=S.nota==='latin'?'en':'latin';lsSet('nota',S.nota);renderPlayer(true)}
+  else if(a==='nota'){S.nota=S.nota==='latin'?'en':'latin';lsSet('nota',S.nota);renderPlayer(true);if(!S.player)render()}
   else if(a==='chord'){chordBox(b.dataset.c)}
   else if(a==='acct'){S.user?accountBox():loginBox()}
   else if(a==='add-ed'){const i2=$('edMail');const m=i2.value.trim().toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)){toast('Escribe un correo válido.');return}queue('editors',()=>setDoc(doc(fsdb,'editors',m),{addedBy:S.user.email,at:Date.now()}));i2.value=''}
@@ -340,7 +481,7 @@ function scrollTo0(){window.scrollTo(0,0)}
 function viewTeam(){
   if(!isAdmin())return'<div class="empty">Solo el administrador ve esta sección.</div>';
   const list=[...S.editors].sort();
-  return`<div class="hero"><div><h1>Equipo</h1><p>Las personas de esta lista pueden crear y editar canciones, planear servicios y dirigir en vivo. Todos los demás pueden ver y seguir al líder sin cuenta.</p></div></div>
+  return`<section class="hero"><div class="eyebrow">Administración</div><h1>Equipo</h1><p>Las personas de esta lista pueden crear y editar canciones, planear servicios y dirigir en vivo. Todos los demás pueden ver y seguir al líder sin cuenta.</p></section>
   <div class="row" style="max-width:640px;margin-bottom:16px"><input id="edMail" type="email" placeholder="correo@ejemplo.com" aria-label="Correo del editor" style="flex:1"><button class="pri" data-act="add-ed">Agregar editor</button></div>
   <div class="svc" style="max-width:640px">${list.map(m=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div class="t"><b>${esc(m)}</b></div><div class="ctl"><button data-act="del-ed" data-m="${esc(m)}">Quitar</button></div></div>`).join('')||'<div class="empty">Todavía no hay editores. Agrega el correo de cada líder o músico que vaya a editar.</div>'}</div>
   <p class="note" style="max-width:640px">Cada editor toca «Entrar» y elige su cuenta de Google con ese mismo correo.</p>
