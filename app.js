@@ -91,15 +91,18 @@ function diagram(ch,inst,sz,vi){
 function parseLine(line){const parts=line.split(/\[([^\]]*)\]/);const segs=[];if(parts[0])segs.push({c:'',t:parts[0]});for(let i=1;i<parts.length;i+=2)segs.push({c:parts[i],t:parts[i+1]||''});return segs}
 function sectionName(line){let m=line.match(/^\s*\{\s*(?:c(?:omment)?\s*:\s*)?([^}]+)\}\s*$/);if(m)return m[1].trim();m=line.match(/^\s*#\s*(.+)$/);if(m)return m[1].trim();m=line.match(/^\s*([A-Za-zÁÉÍÓÚáéíóúñÑ][\wÁÉÍÓÚáéíóúñÑ .]{0,24}):\s*$/);if(m&&!/\[/.test(line))return m[1].trim();return null}
 function renderBody(body,semi,flats){
-  const out=[];for(const raw of String(body||'').split(/\r?\n/)){
-    const line=raw.replace(/\s+$/,'');if(!line.trim()){out.push('<div class="gap"></div>');continue}
-    const sec=sectionName(line);if(sec){out.push(`<div><span class="sec">${esc(sec)}</span></div>`);continue}
+  const out=[];let open=false;const card=()=>{if(!open){out.push('<section class="scard">');open=true}};
+  for(const raw of String(body||'').split(/\r?\n/)){
+    const line=raw.replace(/\s+$/,'');if(!line.trim()){if(open)out.push('<div class="gap"></div>');continue}
+    const sec=sectionName(line);if(sec){if(open)out.push('</section>');open=false;card();out.push(`<div><span class="sec">${esc(sec)}</span></div>`);continue}
+    card();
     if(!/\[/.test(line)){out.push(`<div class="lyr">${esc(line)}</div>`);continue}
     const segs=parseLine(line),chordOnly=segs.every(s=>!s.t.trim());let h='';
     segs.forEach((s,si)=>{const c=s.c?tChord(s.c,semi,flats):'';const words=s.t.match(/\S+\s*|\s+/g)||[''];
       words.forEach((w,i)=>{const cc=i===0?c:'';const mid=cc&&w&&!/\s$/.test(w)&&i===words.length-1&&si<segs.length-1&&/^\S/.test(segs[si+1].t);h+=`<span class="sg"><span class="ch"${cc?` data-c="${esc(cc)}"`:''}>${cc?esc(dispChord(cc)):' '}</span><span class="tx${mid?' mid':''}">${w?esc(w):' '}</span></span>`})});
     out.push(`<div class="ln${chordOnly?' only':''}">${h}</div>`)}
-  return out.join('');
+  if(open)out.push('</section>');
+  return out.join('').replace(/(<div class="gap"><\/div>)+<\/section>/g,'</section>');
 }
 function songChords(body,semi,flats){const set=[];const re=/\[([^\]]+)\]/g;let m;while(m=re.exec(String(body||''))){const c=tChord(m[1].trim(),semi,flats);if(parseChord(m[1].trim())&&!set.includes(c))set.push(c)}return set}
 /* convertir "acordes arriba de la letra" a [Acorde]letra */
@@ -335,24 +338,36 @@ function renderPlayer(keep){
   const inst=[['pi','Piano'],['ac','Acústica'],['el','Eléctrica'],['ba','Bajo']];
   const n=c.items?c.items.length:0,i=S.player.idx;
   const nextSong=c.items&&c.items[i+1]?S.songs.get(c.items[i+1].songId):null;
-  const [pc1,pc2]=hue(s.title);L.innerHTML=`<div class="player"><div class="pbar" style="--c1:${pc1};--c2:${pc2}"><button data-act="close-player">‹ Volver</button>
-   <div class="pt"><h2>${esc(s.title)}</h2><p>${esc(s.artist||'')}${c.it&&c.it.who?' · '+esc(c.it.who):''} · original ${esc(keyLabel(s.key))}${s.bpm?' · '+esc(s.bpm)+' BPM':''}</p></div>
-   ${c.items?`<div class="pnav"><button data-act="pprev" ${i?'':'disabled'} aria-label="Anterior">‹</button><span>${i+1} / ${n}</span><button data-act="pnext" ${i<n-1?'':'disabled'} aria-label="Siguiente">›</button></div>`:''}
-   <div class="plive" id="plive"></div></div>
-   <div class="keys" role="group" aria-label="Elegir tono">${(orig.minor?KEYS_MIN:KEYS_MAJ).map(k=>{const kp=keyInfo(k).pc;return`<button data-act="kset" data-k="${k}" class="${kp===ti.pc?'on':''}" aria-pressed="${kp===ti.pc}">${esc(keyLabel(k))}${kp===orig.pc?'<small>orig.</small>':''}</button>`}).join('')}</div>
-   <div class="ptools"><div class="keyc"><button data-act="kstep" data-d="-1" aria-label="Bajar medio tono">−</button><select id="pKey" aria-label="Tono">${keyOptions(s.key,target)}</select><button data-act="kstep" data-d="1" aria-label="Subir medio tono">+</button></div>
-   ${local?`<button class="pri" data-act="savekey">${c.it?'Guardar tono en el servicio':'Guardar como tono del equipo'}</button>`:''}
-   <div class="seg" role="group" aria-label="Instrumento">${inst.map(([k,l])=>`<button data-act="inst" data-k="${k}" class="${S.inst===k?'on':''}">${l}</button>`).join('')}</div>
-   <div class="seg"><button data-act="fs" data-d="-2" aria-label="Letra más pequeña">A−</button><button data-act="fs" data-d="2" aria-label="Letra más grande">A+</button></div>
-   <button data-act="lyr" class="${S.lyr?'on':''}">Solo letra</button>
-   <button data-act="nota">${S.nota==='latin'?'Do Re Mi':'C D E'}</button></div>
-   <div class="strip">${S.lyr?'':chords.map(ch=>`<button class="dg" data-act="chord" data-c="${esc(ch)}"><b>${esc(dispChord(ch))}</b>${diagram(ch,S.inst,.62)}</button>`).join('')}</div>
+  const prevSong=c.items&&c.items[i-1]?S.songs.get(c.items[i-1].songId):null;
+  const [pc1,pc2]=hue(s.title);L.innerHTML=`<div class="player"><div class="pbar" style="--c1:${pc1};--c2:${pc2}">
+   <div class="ptop"><button class="pback" data-act="close-player" aria-label="Volver">‹</button><span class="pmeta">${c.items?`${i+1} de ${n}`:'Repertorio'}</span>
+   <button class="kpill" data-act="kpick" aria-label="Cambiar tono">Tono ${esc(keyLabel(target))} ▾</button><button class="popt" data-act="popts" aria-label="Ajustes de lectura">Aa</button></div>
+   <h2>${esc(s.title)}</h2><p>${esc(s.artist||'')}${c.it&&c.it.who?' · Voz: '+esc(c.it.who):''}${s.bpm?' · '+esc(s.bpm)+' BPM':''}</p>
+   ${local?`<button class="pri savek" data-act="savekey">${c.it?'Guardar este tono en el servicio':'Guardar como tono del equipo'}</button>`:''}</div>
    <div class="scroller" id="scroller"><div class="sheetb ${S.lyr?'lyronly':''}" style="--fs:${S.fs}px">${renderBody(s.body,semi,flats)}</div>
-   ${nextSong?`<div class="endnext"><button class="pri" data-act="pnext">Siguiente: ${esc(nextSong.title)} ›</button></div>`:''}</div></div>`;
+   ${nextSong?`<div class="endnext"><button class="pri" data-act="pnext">Siguiente: ${esc(nextSong.title)} ›</button></div>`:''}</div>
+   <div class="dock"><div class="plive" id="plive"></div>
+   ${S.lyr||!chords.length?'':`<div class="dchords">${chords.map(ch=>`<button class="dc" data-act="chord" data-c="${esc(ch)}"><b>${esc(dispChord(ch))}</b><span class="dgm">${diagram(ch,S.inst,.62)}</span></button>`).join('')}</div>`}
+   ${c.items?`<div class="dnav"><button data-act="pprev" ${i?'':'disabled'}>‹ ${prevSong?esc(prevSong.title):'Inicio'}</button><button data-act="pnext" ${i<n-1?'':'disabled'}>${nextSong?esc(nextSong.title):'Fin'} ›</button></div>`:''}</div></div>`;
+  S._pc=c;S._orig=orig;S._ti=ti;refreshPop();
   const nsc=$('scroller');if(keep)nsc.scrollTop=frac*(nsc.scrollHeight-nsc.clientHeight);
-  bindScroller(nsc);$('pKey').addEventListener('change',e=>{S.localKey[c.lk]=e.target.value;renderPlayer(true)});
+  bindScroller(nsc);bindPinch(nsc);
   updateLive();
 }
+function keyPickHtml(){const orig=S._orig,ti=S._ti;if(!orig)return'';
+  return`<h3>Tono</h3><div class="kgrid">${(orig.minor?KEYS_MIN:KEYS_MAJ).map(k=>{const kp=keyInfo(k).pc;return`<button data-act="kset" data-k="${k}" class="${kp===ti.pc?'on':''}" aria-pressed="${kp===ti.pc}">${esc(keyLabel(k))}${kp===orig.pc?'<small>original</small>':''}</button>`}).join('')}</div>
+  <div class="row"><button data-act="kstep" data-d="-1">− Medio tono</button><button data-act="kstep" data-d="1">+ Medio tono</button><button class="pri" data-x="close">Listo</button></div>`}
+function optsHtml(){const inst=[['pi','Piano'],['ac','Acústica'],['el','Eléctrica'],['ba','Bajo']];
+  return`<h3>Lectura</h3><label class="note">Tamaño de letra</label><div class="row"><button data-act="fs" data-d="-2" aria-label="Letra más pequeña">A−</button><b class="fsv">${S.fs}</b><button data-act="fs" data-d="2" aria-label="Letra más grande">A+</button></div>
+  <label class="note">Mi instrumento (diagramas)</label><div class="seg">${inst.map(([k,l])=>`<button data-act="inst" data-k="${k}" class="${S.inst===k?'on':''}">${l}</button>`).join('')}</div>
+  <div class="row"><button data-act="lyr" class="${S.lyr?'on':''}">${S.lyr?'Mostrar acordes':'Solo letra'}</button><button data-act="nota">Notación: ${S.nota==='latin'?'Do Re Mi':'C D E'}</button></div>
+  <p class="note">En el celular también puedes pellizcar la letra para agrandarla.</p><div class="row"><button class="pri" data-x="close">Listo</button></div>`}
+function pop(kind){document.querySelectorAll('.scrim.pop').forEach(e=>e.remove());const d=dialog(kind==='k'?keyPickHtml():optsHtml());d.classList.add('pop','pop-'+kind);d.addEventListener('click',e=>{const x=e.target.closest('[data-x=close]');if(x)d.remove()});}
+function refreshPop(){const k=document.querySelector('.scrim.pop-k .dlg'),o=document.querySelector('.scrim.pop-o .dlg');if(k)k.innerHTML=keyPickHtml();if(o)o.innerHTML=optsHtml()}
+function bindPinch(sc){let d0=0,f0=0;const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+  sc.addEventListener('touchstart',e=>{if(e.touches.length===2){d0=dist(e.touches);f0=S.fs}},{passive:true});
+  sc.addEventListener('touchmove',e=>{if(e.touches.length===2&&d0){e.preventDefault();S.fs=Math.round(Math.max(14,Math.min(48,f0*dist(e.touches)/d0)));const sh=document.querySelector('.sheetb');if(sh)sh.style.setProperty('--fs',S.fs+'px')}},{passive:false});
+  sc.addEventListener('touchend',e=>{if(d0&&e.touches.length<2){d0=0;lsSet('fs',S.fs);refreshPop()}},{passive:true})}
 function openPlayer(p){S.player=p;S.paused=false;renderPlayer();requestWake()}
 function closePlayer(){S.player=null;renderPlayer();releaseWake();render()}
 async function requestWake(){try{if(navigator.wakeLock&&!wake){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>{wake=null})}}catch(e){wake=null}}
@@ -458,13 +473,15 @@ document.addEventListener('click',e=>{
   else if(a==='follow'){S.follow=true;S.paused=false;lsSet('follow','1');if(S.live&&S.live.active){S.player=null;onLive({...S.live},'db');render()}requestWake()}
   else if(a==='unfollow'){S.follow=false;lsSet('follow','0');updateLive()}
   else if(a==='resume'){S.paused=false;updateLive();if(S.live)scrollTo(S.live.scroll||0)}
-  else if(a==='close-player')closePlayer();
+  else if(a==='close-player'){document.querySelectorAll('.scrim.pop').forEach(e=>e.remove());closePlayer()}
+  else if(a==='kpick')pop('k');
+  else if(a==='popts')pop('o');
   else if(a==='pprev'||a==='pnext'){const c=playerCtx();if(!c||!c.items)return;const j=S.player.idx+(a==='pnext'?1:-1);if(j<0||j>=c.items.length)return;S.player={...S.player,idx:j};S.paused=false;renderPlayer();if(isLeader()&&S.live.serviceId===S.player.serviceId)writeLive({...S.live,idx:j,scroll:0,t:Date.now()})}
-  else if(a==='kset'){const c=playerCtx();if(!c)return;S.localKey[c.lk]=b.dataset.k;renderPlayer(true)}
+  else if(a==='kset'){const c=playerCtx();if(!c)return;S.localKey[c.lk]=b.dataset.k;document.querySelectorAll('.scrim.pop-k').forEach(e=>e.remove());renderPlayer(true)}
   else if(a==='kstep'){const c=playerCtx();if(!c||!c.song)return;const cur=keyInfo(S.localKey[c.lk]||(c.it&&c.it.key)||c.song.key),list=cur.minor?KEYS_MIN:KEYS_MAJ;S.localKey[c.lk]=list[(cur.pc+ +b.dataset.d+12)%12];renderPlayer(true)}
   else if(a==='savekey'){const c=playerCtx();if(!c)return;if(!c.it){if(!need())return;const id=c.song.id,k=S.localKey[c.lk];queue('songs/'+id,()=>db.doc('songs/'+id).update({playKey:k}));S.songs.set(id,{...c.song,playKey:k});delete S.localKey[c.lk];renderPlayer(true);toast('Tono del equipo guardado');return}const it=(c.items||[]).map(x=>({...x}));it[S.player.idx].key=S.localKey[c.lk];const sv=S.svcId;S.svcId=S.player.serviceId;svcPatch({items:it});S.svcId=sv;delete S.localKey[c.lk];renderPlayer(true);toast('Tono guardado para todo el equipo')}
   else if(a==='inst'){S.inst=b.dataset.k;lsSet('inst',S.inst);renderPlayer(true)}
-  else if(a==='fs'){S.fs=Math.max(14,Math.min(48,S.fs+ +b.dataset.d));lsSet('fs',S.fs);const sh=document.querySelector('.sheetb');if(sh)sh.style.setProperty('--fs',S.fs+'px')}
+  else if(a==='fs'){S.fs=Math.max(14,Math.min(48,S.fs+ +b.dataset.d));lsSet('fs',S.fs);const sh=document.querySelector('.sheetb');if(sh)sh.style.setProperty('--fs',S.fs+'px');refreshPop()}
   else if(a==='lyr'){S.lyr=!S.lyr;lsSet('lyr',S.lyr?'1':'0');renderPlayer(true)}
   else if(a==='nota'){S.nota=S.nota==='latin'?'en':'latin';lsSet('nota',S.nota);renderPlayer(true);if(!S.player)render()}
   else if(a==='chord'){chordBox(b.dataset.c)}
