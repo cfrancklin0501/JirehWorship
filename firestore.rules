@@ -1,0 +1,24 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function verified() { return signedIn() && request.auth.token.email_verified == true; }
+    function email() { return request.auth.token.email.lower(); }
+    // Administradores: pueden agregar o quitar editores en la pestaña "Equipo" de la app.
+    function isAdmin() { return verified() && email() in ['derasfrancklin755@gmail.com']; }
+    function isEditor() {
+      return verified() && (isAdmin() || exists(/databases/$(database)/documents/editors/$(email())));
+    }
+
+    // Cualquiera puede ver canciones y servicios y seguir al líder; solo el equipo edita.
+    match /songs/{id}    { allow read: if true; allow write: if isEditor(); }
+    match /services/{id} { allow read: if true; allow write: if isEditor(); }
+    match /live/{id}     { allow read: if true; allow write: if isEditor(); }
+
+    // Lista de editores: la ve quien tenga sesión; solo el administrador la cambia.
+    match /editors/{mail} { allow read: if signedIn(); allow write: if isAdmin(); }
+
+    // La app lee este documento para saber si la persona es administradora.
+    match /admin/check { allow read: if isAdmin(); }
+  }
+}

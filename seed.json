@@ -1,0 +1,65 @@
+{
+ "songs": {
+  "al-mundo-paz": {
+   "artist": "Himno tradicional (I. Watts / G. F. Händel)",
+   "body": "{Estrofa 1}\n[D]¡Al mundo [G]paz, [A]nació Je[D]sús,\nnació ya nuestro [A]Rey!\n[D]El corazón ya tiene luz,\ny paz su santa grey,\ny [D]paz su santa grey,\ny paz, y [A]paz su [G]san[A]ta [D]grey.\n\n{Estrofa 2}\n[D]¡Al mundo [G]paz, [A]el Salva[D]dor\nen tierra reina[A]rá!\n[D]Ya es feliz el pecador,\nJesús perdón le da,\nJe[D]sús perdón le da,\nJe[A]sús, Je[G]sús per[A]dón le [D]da.",
+   "bpm": "100",
+   "createdAt": 1797832300000,
+   "key": "D",
+   "title": "Al mundo paz",
+   "updatedAt": 1797832300000
+  },
+  "castillo-fuerte": {
+   "artist": "Himno tradicional (M. Lutero / trad. J. B. Cabrera)",
+   "body": "{Estrofa 1}\n[C]Castillo [G]fuerte es [Am]nuestro [F]Dios,\n[C]defensa y [G]buen es[C]cudo;\n[C]con su po[G]der nos [Am]libra[F]rá\n[C]en este [G]trance a[C]gudo.\n[C]Con furia y [G]con a[Am]fán\n[Em]acósa[F]nos Sa[C]tán;\n[F]por armas [C]deja [G]ver\n[Am]astucia y [F]gran po[C]der;\n[F]cual él no [C]hay en la [G]tie[C]rra.",
+   "bpm": "80",
+   "createdAt": 1797832300000,
+   "key": "C",
+   "title": "Castillo fuerte es nuestro Dios",
+   "updatedAt": 1797832300000
+  },
+  "noche-de-paz": {
+   "artist": "Himno tradicional (F. Gruber / trad. F. Fliedner)",
+   "body": "{Estrofa 1}\n[C]Noche de paz, noche de amor,\n[G]todo duerme en derre[C]dor;\n[F]entre los astros que es[C]parcen su luz,\n[F]bella anunciando al ni[C]ñito Jesús,\n[G]brilla la estrella de [C]paz,\n[C]brilla la [G]estrella de [C]paz.\n\n{Estrofa 2}\n[C]Noche de paz, noche de amor,\n[G]oye humilde el fiel pas[C]tor\n[F]coros celestes que a[C]nuncian salud,\n[F]gracias y glorias en [C]gran plenitud,\n[G]por nuestro buen Reden[C]tor,\n[C]por nuestro [G]buen Reden[C]tor.",
+   "bpm": "60",
+   "createdAt": 1797832300000,
+   "key": "C",
+   "title": "Noche de paz",
+   "updatedAt": 1797832300000
+  },
+  "santo-santo-santo": {
+   "artist": "Himno tradicional (J. B. Dykes / trad. J. B. Cabrera)",
+   "body": "{Estrofa 1}\n[D]Santo, [Bm]santo, [D]santo, [G]Señor omni[D]po[A]ten[D]te,\n[D]siempre el [A]labio [Bm]mío lo[F#m]ores te [E7]da[A]rá;\n[D]santo, [Bm]santo, [D]santo, te [G]adoro re[D]ve[A]ren[D]te,\n[G]Dios en tres Per[D]sonas, [Bm]bendita [D]Tri[A]ni[D]dad.\n\n{Estrofa 2}\n[D]Santo, [Bm]santo, [D]santo, en [G]numeroso [D]co[A]ro,\n[D]santos esco[A]gidos te a[F#m]doran sin ce[A]sar,\n[D]de ale[Bm]gría [D]llenos, y sus [G]coronas [D]de [A]o[D]ro\n[G]rinden ante el [D]trono y el [Bm]crista[D]lino [A]mar.[D]\n\n{Estrofa 4}\n[D]Santo, [Bm]santo, [D]santo, por [G]más que es[D]tés ve[A]la[D]do\ne impo[A]sible [Bm]sea tu [F#m]gloria contem[A]plar,\n[D]santo [Bm]tú eres [D]solo y [G]nada hay a [D]tu [A]la[D]do\n[G]en poder per[D]fecto, pu[Bm]reza y [D]cari[A]dad.[D]",
+   "bpm": "72",
+   "createdAt": 1797832300000,
+   "key": "D",
+   "title": "Santo, santo, santo",
+   "updatedAt": 1797832300000
+  }
+ },
+ "services": {
+  "navidad-2026": {
+   "createdAt": 1797832300000,
+   "date": "2026-12-27",
+   "items": [
+    {
+     "key": "D",
+     "songId": "al-mundo-paz",
+     "who": ""
+    },
+    {
+     "key": "Bb",
+     "songId": "noche-de-paz",
+     "who": "Voz femenina"
+    },
+    {
+     "key": "D",
+     "songId": "santo-santo-santo",
+     "who": ""
+    }
+   ],
+   "name": "Servicio de Navidad",
+   "notes": "Ejemplo: cámbialo o elimínalo"
+  }
+ }
+}
