@@ -1,5 +1,5 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
-import {initializeFirestore,getFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,updateDoc,deleteDoc,writeBatch,getDoc} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+import {initializeFirestore,getFirestore,persistentLocalCache,persistentSingleTabManager,memoryLocalCache,collection,doc,onSnapshot,setDoc,updateDoc,deleteDoc,writeBatch,getDoc} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {firebaseConfig} from './firebase-config.js';
 /* ---------- utilidades ---------- */
@@ -367,7 +367,9 @@ function start(){
 async function connect(){
   const slow=setTimeout(()=>{if(!S.songsReady){S.dbState='slow';if(!S.player&&S.view!=='edit')render()}},10000);
   const app=initializeApp(firebaseConfig);
-  try{fsdb=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}catch(e){fsdb=getFirestore(app)}
+  let mem=false;try{mem=sessionStorage.getItem('jw.mem')==='1'}catch(e){}
+  try{fsdb=initializeFirestore(app,{localCache:mem?memoryLocalCache():persistentLocalCache({tabManager:persistentSingleTabManager({forceOwnership:true})})})}catch(e){fsdb=getFirestore(app)}
+  if(!mem)setTimeout(()=>{if(!S.songsReady&&navigator.onLine){try{sessionStorage.setItem('jw.mem','1')}catch(e){}location.reload()}},9000);
   db={collection:p=>({onSnapshot:(n,e)=>onSnapshot(collection(fsdb,p),n,e)}),
       doc:p=>({set:d=>setDoc(doc(fsdb,p),d),update:d=>updateDoc(doc(fsdb,p),d),delete:()=>deleteDoc(doc(fsdb,p)),onSnapshot:(n,e)=>onSnapshot(doc(fsdb,p),s=>n({exists:s.exists(),data:()=>s.data(),metadata:s.metadata}),e)})};
   auth=getAuth(app);let unEd=null;
