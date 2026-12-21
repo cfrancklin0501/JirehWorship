@@ -1,6 +1,6 @@
 // Guarda la app en el dispositivo para que abra sin internet.
 // Los datos (canciones y servicios) los guarda Firebase por su cuenta.
-const CACHE = 'jireh-v1';
+const CACHE = 'jireh-v2';
 const SHELL = ['./', './index.html', './app.js', './firebase-config.js', './manifest.webmanifest', './icon.svg', './icon-192.png', './seed.json'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== CACHE).map(n => caches.delete(n)))).then(() => self.clients.claim())); });

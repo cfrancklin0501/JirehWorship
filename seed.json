@@ -35,6 +35,87 @@
    "key": "D",
    "title": "Santo, santo, santo",
    "updatedAt": 1797832300000
+  },
+  "oh-que-amigo": {
+   "title": "Oh, qué amigo nos es Cristo",
+   "artist": "Himno tradicional (C. C. Converse / trad. L. Garza Mora)",
+   "key": "G",
+   "bpm": "80",
+   "body": "{Estrofa 1}\n[G]Oh, qué amigo nos es [C]Cristo,\n[G]Él llevó nuestro do[D]lor,\n[G]y nos manda que lle[C]vemos\n[G]todo a Dios en ora[D]ci[G]ón.\n[D]¿Vive el hombre despro[G]visto\n[D]de paz, gozo y santo a[A7]mor?[D]\n[G]Esto es porque no lle[C]vamos\n[G]todo a Dios en ora[D]ci[G]ón.\n\n{Estrofa 2}\n[G]¿Vives débil y car[C]gado\n[G]de cuidados y te[D]mor?\n[G]A Jesús, refugio e[C]terno,\n[G]dile todo en ora[D]ci[G]ón.\n[D]¿Te desprecian tus a[G]migos?\n[D]Cuéntaselo en ora[A7]ción;[D]\n[G]en sus brazos de amor [C]tierno\n[G]paz tendrá tu cora[D]z[G]ón.",
+   "createdAt": 1797836000000,
+   "updatedAt": 1797836000000
+  },
+  "cristo-me-ama": {
+   "title": "Cristo me ama",
+   "artist": "Himno tradicional (W. B. Bradbury)",
+   "key": "G",
+   "bpm": "90",
+   "body": "{Estrofa}\n[G]Cristo me ama, bien lo sé,\n[C]su Pala[G]bra me hace ver\n[G]que los niños son de aquel\n[C]quien es [G]nuestro a[D]migo [G]fiel.\n\n{Coro}\n[G]Cristo me ama, [C]Cristo me [G]ama,\n[G]Cristo me ama, [D]la Biblia dice a[G]sí.",
+   "createdAt": 1797836000000,
+   "updatedAt": 1797836000000
+  },
+  "firmes-y-adelante": {
+   "title": "Firmes y adelante",
+   "artist": "Himno tradicional (A. Sullivan / trad. J. B. Cabrera)",
+   "key": "G",
+   "bpm": "104",
+   "body": "{Estrofa 1}\n[G]Firmes y ade[D]lante, [G]huestes de la [D]fe,\n[G]sin temor al[Em]guno, [A]que Jesús nos [D]ve.\n[G]Jefe sobe[C]rano, [G]Cristo al frente [D]va,\n[G]y la regia en[C]seña [G]tremo[A]lando es[D]tá.\n\n{Coro}\n[G]¡Firmes y ade[C]lante, [G]huestes de la [D]fe,\n[G]sin temor al[C]guno, [G]que Je[D]sús nos [G]ve!\n\n{Estrofa 2}\n[G]Al sagrado [D]nombre [G]de nuestro Ada[D]lid\n[G]tiembla el ene[Em]migo [A]y huye de la [D]lid.\n[G]Nuestra es la vic[C]toria, [G]dad a Dios lo[D]or,\n[G]y óigalo el a[C]verno [G]lleno [A]de pa[D]vor.",
+   "createdAt": 1797836000000,
+   "updatedAt": 1797836000000
+  },
+  "tal-como-soy": {
+   "title": "Tal como soy",
+   "artist": "Himno tradicional (W. B. Bradbury / trad. T. M. Westrup)",
+   "key": "D",
+   "bpm": "70",
+   "body": "{Estrofa 1}\n[D]Tal como soy, de peca[A]dor,\n[D]sin más con[G]fianza que tu a[A]mor,\n[D]ya que me [G]llamas, acu[D]dí:\n[G]Cordero de [D]Dios, [A]heme a[D]quí.\n\n{Estrofa 2}\n[D]Tal como soy, buscando [A]paz\n[D]en mi des[G]gracia y mal te[A]naz,\n[D]conflicto [G]grande siento en [D]mí:\n[G]Cordero de [D]Dios, [A]heme a[D]quí.\n\n{Estrofa 3}\n[D]Tal como soy, con mi mal[A]dad,\n[D]miseria, [G]pena y cegue[A]dad,\n[D]pues hay re[G]medio pleno en [D]ti:\n[G]Cordero de [D]Dios, [A]heme a[D]quí.",
+   "createdAt": 1797836000000,
+   "updatedAt": 1797836000000
+  },
+  "roca-de-la-eternidad": {
+   "title": "Roca de la eternidad",
+   "artist": "Himno tradicional (T. Hastings)",
+   "key": "C",
+   "bpm": "72",
+   "body": "{Estrofa 1}\n[C]Roca de la eterni[G]dad,\n[C]fuiste a[F]bierta [G]tú por [C]mí;\n[C]sé mi escon[G]dedero fiel,\n[C]solo en[F]cuentro [G]paz en [C]ti,\n[C]rico, limpio [G]manantial,\n[F]en el cual la[C]va[G]do [C]fui.\n\n{Estrofa 2}\n[C]Aunque sea siempre [G]fiel,\n[C]aunque [F]llore [G]sin ce[C]sar,\n[C]del pecado [G]no podré\n[C]justifi[F]cación lo[G]grar;\n[C]solo en ti te[G]niendo fe,\n[F]puedo mi per[C]dón [G]ha[C]llar.",
+   "createdAt": 1797836000000,
+   "updatedAt": 1797836000000
+  },
+  "venid-fieles-todos": {
+   "title": "Venid, fieles todos",
+   "artist": "Himno tradicional (J. F. Wade / trad. J. B. Cabrera)",
+   "key": "G",
+   "bpm": "88",
+   "body": "{Estrofa 1}\n[G]Venid, fieles [D]todos, [G]a Be[C]lén [G]mar[D]chemos,\n[Em]de gozo [D]triun[A]fantes, [D]henchidos de a[A]mor,[D]\n[G]y al Rey de los [D]cielos [G]contem[C]plar po[D]dremos.\n\n{Coro}\n[G]Venid, ado[D]remos, [G]venid, ado[D]remos,\n[G]venid, ado[C]remos [G]a [D]Cristo el Se[G]ñor.",
+   "createdAt": 1797836000000,
+   "updatedAt": 1797836000000
+  },
+  "oid-un-son": {
+   "title": "Oíd un son en alta esfera",
+   "artist": "Himno tradicional (F. Mendelssohn / C. Wesley)",
+   "key": "G",
+   "bpm": "96",
+   "body": "{Estrofa 1}\n[G]Oíd un son en alta es[D]fera:\n[G]«¡En los [C]cielos [G]gloria a [D]Dios!\n[G]¡Y al mortal paz en la [D]tierra!»,\n[G]canta la [Em]celeste [A]vo[D]z.\n[D]Con los cielos alabemos,\n[G]al eterno Rey can[D]temos,\n[C]a Jesús, que es [Am]nuestro [D]bien,\n[G]con el [C]coro de Be[G]lén.\n\n{Final}\n[C]Canta la [Am]celeste [D]voz:\n[G]«¡En los [C]cielos [G]gloria a [D]Dios![G]»",
+   "createdAt": 1797836000000,
+   "updatedAt": 1797836000000
+  },
+  "hay-un-precioso-manantial": {
+   "title": "Hay un precioso manantial",
+   "artist": "Himno tradicional (W. Cowper / melodía tradicional)",
+   "key": "C",
+   "bpm": "80",
+   "body": "{Estrofa 1}\n[C]Hay un pre[F]cioso manan[C]tial\nde sangre de Ema[G]nuel,\n[C]que purifica a [F]cada cual\n[C]que se su[G]merge en [C]él.\n\n{Coro}\n[C]Que se su[G]merge en [C]él,\nque se su[G]merge en [C]él,\n[C]que purifica a [F]cada cual\n[C]que se su[G]merge en [C]él.",
+   "createdAt": 1797836000000,
+   "updatedAt": 1797836000000
+  },
+  "en-la-cruz": {
+   "title": "En la cruz",
+   "artist": "Himno tradicional (R. E. Hudson / I. Watts)",
+   "key": "G",
+   "bpm": "92",
+   "body": "{Estrofa 1}\n[G]Me hirió el pecado, fui a Je[C]sús,\n[G]mostréle mi pe[D]sar;\n[G]perdido, errante, [C]vi su luz,\n[G]ben[D]díjome en su a[G]mor.\n\n{Coro}\n[G]En la cruz, en la [C]cruz,\n[G]do primero vi la [D]luz,\n[G]y las manchas de mi [C]alma yo la[G]vé;\nfue a[C]llí por fe do [G]vi a Je[Em]sús,\n[G]y siem[D]pre feliz con él se[G]ré.",
+   "createdAt": 1797836000000,
+   "updatedAt": 1797836000000
   }
  },
  "services": {
