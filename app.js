@@ -105,14 +105,18 @@ function songChords(body,semi,flats){const set=[];const re=/\[([^\]]+)\]/g;let m
 const TOK=/^\(?[A-G][#b]?(?:maj|min|dim|aug|sus|add|m|M|°|ø|\+|-|\d|#|b)*(?:\/[A-G][#b]?)?\)?$/;
 const isChordLine=l=>{const t=l.trim().split(/\s+/).filter(x=>x&&!/^(\||x\d+|\(?x\d+\)?|-+)$/i.test(x));return t.length>0&&t.every(x=>TOK.test(x))};
 function convertAbove(text){
-  const L=text.split(/\r?\n/),out=[];
-  for(let i=0;i<L.length;i++){const l=L[i];
-    if(isChordLine(l)){const nx=L[i+1];const pos=[];const re=/\S+/g;let m;while(m=re.exec(l))pos.push([m.index,m[0].replace(/^\(|\)$/g,'')]);
-      if(nx!=null&&nx.trim()&&!isChordLine(nx)&&!sectionName(nx)){let s=nx;const need=Math.max(...pos.map(p=>p[0]));if(s.length<need)s=s.padEnd(need,' ');
+  const L=String(text).replace(/\t/g,'    ').replace(/\u00a0/g,' ').split(/\r?\n/),out=[];convertAbove.key=null;
+  for(let i=0;i<L.length;i++){let l=L[i];
+    const tm=l.match(/^\s*(?:tom|tono|tonalidad|key)\s*:\s*([A-G][#b]?m?)(?![\w#])/i);if(tm){convertAbove.key=tm[1];continue}
+    if(/^\s*[EADGBe]\s*\|[-\d|hpbrsx\/\\~() ]*\|?\s*$/.test(l))continue;
+    const sm=l.match(/^\s*\[([^\]]+)\]\s*(.*)$/);
+    if(sm&&!TOK.test(sm[1].trim())){out.push('{'+sm[1].trim()+'}');l=sm[2];if(!l.trim())continue;if(!isChordLine(l)){out.push(l);continue}}
+    if(isChordLine(l)){const nx=L[i+1];const pos=[];const re=/\S+/g;let m;while(m=re.exec(l)){const t=m[0].replace(/^\(|\)$/g,'');if(TOK.test(t))pos.push([m.index,t])}
+      if(nx!=null&&nx.trim()&&!isChordLine(nx)&&!sectionName(nx)&&!/^\s*\[[^\]]+\]\s*$/.test(nx)){let s=nx.replace(/\t/g,'    ');const need=Math.max(...pos.map(p=>p[0]));if(s.length<need)s=s.padEnd(need,' ');
         for(let k=pos.length-1;k>=0;k--)s=s.slice(0,pos[k][0])+'['+pos[k][1]+']'+s.slice(pos[k][0]);out.push(s.replace(/\s+$/,''));i++}
       else out.push(pos.map(p=>'['+p[1]+']').join(' '))}
     else out.push(l)}
-  return out.join('\n');
+  return out.join('\n').replace(/\n{3,}/g,'\n\n').trim();
 }
 
 /* ---------- estado ---------- */
@@ -147,10 +151,10 @@ const norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLo
 const hay=s=>norm(s.title+' '+s.artist+' '+String(s.body||'').replace(/\[[^\]]*\]/g,''));
 const matches=(s,q)=>{const w=norm(q).split(/\s+/).filter(Boolean);if(!w.length)return true;const h=hay(s);return w.every(x=>h.includes(x))};
 const teamKey=s=>s.playKey||s.key;
-const ssLink=q=>`<a href="https://songselect.ccli.com/search/results?search=${encodeURIComponent(q)}" target="_blank" rel="noopener">Buscar «${esc(q)}» en SongSelect (CCLI)</a>`;
+const ssLink=q=>`<a href="https://www.cifraclub.com/?q=${encodeURIComponent(q)}" target="_blank" rel="noopener">Buscar «${esc(q)}» en Cifra Club</a> · <a href="https://songselect.ccli.com/search/results?search=${encodeURIComponent(q)}" target="_blank" rel="noopener">en SongSelect (CCLI)</a>`;
 function songCards(){
   const q=S.q.trim();const list=songsSorted().filter(s=>matches(s,q));
-  if(!list.length)return`<div class="empty">${S.songs.size?'Ninguna canción coincide con la búsqueda.<br><br>'+ssLink(q)+'<br><span class="note">Si tu iglesia tiene licencia, copia la canción de ahí y pégala en «Nueva canción».</span>':(S.songsReady?('Todavía no hay canciones.'+(isAdmin()?'<br><br><button class="pri" data-act="seed">Importar canciones de ejemplo</button>':'')):S.dbState==='none'?'No se pudo conectar con la base de datos. Revisa la conexión.':'Cargando el repertorio…')}</div>`;
+  if(!list.length)return`<div class="empty">${S.songs.size?'Ninguna canción coincide con la búsqueda.<br><br>'+ssLink(q)+'<br><span class="note">Ábrela, copia la letra con acordes y pégala en «Nueva canción»: se acomoda sola, con su tono.</span>':(S.songsReady?('Todavía no hay canciones.'+(isAdmin()?'<br><br><button class="pri" data-act="seed">Importar canciones de ejemplo</button>':'')):S.dbState==='none'?'No se pudo conectar con la base de datos. Revisa la conexión.':'Cargando el repertorio…')}</div>`;
   return list.map(s=>{const first=String(s.body||'').split(/\n/).map(l=>l.replace(/\[[^\]]*\]/g,'')).find(l=>l.trim()&&!sectionName(l))||'';
     return`<div class="card"><div class="top2"><div><h3>${esc(s.title||'Sin título')}</h3><div class="meta">${esc(s.artist||'Artista desconocido')}${s.bpm?' · '+esc(s.bpm)+' BPM':''}</div></div><span class="key" title="Tono del equipo">${esc(keyLabel(teamKey(s)))}</span></div>
     <div class="prev">${esc(first)}</div><div class="acts"><label class="tono">Tocar en<select data-act="card-key" data-id="${esc(s.id)}" aria-label="Tono para tocar">${keyOptions(s.key,S.cardKey[s.id]||teamKey(s))}</select></label><button class="pri" data-act="play" data-id="${esc(s.id)}">Abrir</button>${canEdit()?`<button data-act="edit" data-id="${esc(s.id)}">Editar</button>`:''}</div></div>`}).join('');
@@ -180,8 +184,9 @@ function viewEdit(){
   <label class="w4">Letra y acordes<textarea id="edBody" spellcheck="false">${esc(d.body)}</textarea></label>
   <div class="row w4"><button type="button" data-act="convert">Convertir acordes de arriba</button><button type="submit" class="pri">Guardar</button><button type="button" class="ghost" data-act="nav" data-v="lib">Cancelar</button>${s?'<button type="button" class="ghost" data-act="del-song" style="margin-inline-start:auto">Eliminar</button>':''}</div></form>
   <p class="note">Respeta los derechos de autor: agrega canciones que tu iglesia tenga licencia para usar (por ejemplo, con CCLI).</p>`}
+function setKeyFrom(k){if(!k)return;const i=keyInfo(k);const list=i.minor?KEYS_MIN:KEYS_MAJ;const m=list.find(x=>keyInfo(x).pc===i.pc);if(m&&$('edKey'))$('edKey').value=m}
 function bindEdit(){$('edForm').addEventListener('submit',e=>{e.preventDefault();saveSong()});
-  const t=$('edBody');t.addEventListener('paste',()=>{const was=t.value;setTimeout(()=>{const v=t.value;if(/\[[A-G]/.test(v))return;const lines=v.split(/\r?\n/);if(lines.some(isChordLine)){t.value=convertAbove(v);toast('Convertí los acordes automáticamente. Revisa que quedaron en su lugar.')}},0)});
+  const t=$('edBody');t.addEventListener('paste',()=>{const was=t.value;setTimeout(()=>{const v=t.value;const lines=v.replace(/\t/g,'    ').split(/\r?\n/);if(lines.some(isChordLine)||/^\s*tom\s*:/im.test(v)){t.value=convertAbove(v);setKeyFrom(convertAbove.key);toast('Convertí los acordes automáticamente. Revisa que quedaron en su lugar.')}},0)});
   const ti=$('edTitle'),ln=$('ssl');const upd=()=>{ln.innerHTML=ti.value.trim()?ssLink(ti.value.trim()):''};ti.addEventListener('input',upd);upd()}
 
 /* ---------- reproductor ---------- */
@@ -292,7 +297,7 @@ document.addEventListener('click',e=>{
   else if(a==='new-song'){S.editId=null;S.view='edit';render()}
   else if(a==='edit'){S.editId=id;S.view='edit';render();scrollTo0()}
   else if(a==='play'){if(S.cardKey[id])S.localKey['s:'+id]=S.cardKey[id];openPlayer({songId:id})}
-  else if(a==='convert'){const t=$('edBody');t.value=convertAbove(t.value);toast('Listo: revisa que los acordes quedaron en su lugar.')}
+  else if(a==='convert'){const t=$('edBody');t.value=convertAbove(t.value);setKeyFrom(convertAbove.key);toast('Listo: revisa que los acordes quedaron en su lugar.')}
   else if(a==='del-song')confirmBox('¿Eliminar esta canción del repertorio?','Eliminar',()=>{if(!need())return;const sid=S.editId;S.songs.delete(sid);queue('songs/'+sid,()=>db.doc('songs/'+sid).delete());S.view='lib';S.editId=null;render()});
   else if(a==='new-svc')newSvc();
   else if(a==='open-svc'){S.svcId=id;S.view='svc';render();scrollTo0()}
