@@ -4,21 +4,41 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function verified() { return signedIn() && request.auth.token.email_verified == true; }
     function email() { return request.auth.token.email.lower(); }
-    // Administradores: pueden agregar o quitar editores en la pestaña "Equipo" de la app.
+    // Líder de alabanza (administrador): su cuenta de Google.
     function isAdmin() { return verified() && email() in ['derasfrancklin755@gmail.com']; }
-    function isEditor() {
-      return verified() && (isAdmin() || exists(/databases/$(database)/documents/editors/$(email())));
+    // Músicos y sonidistas: entraron con nombre, cargo y la clave del equipo.
+    function isMember() {
+      return signedIn() && exists(/databases/$(database)/documents/members/$(request.auth.uid));
+    }
+    function isLegacyEditor() {
+      return verified() && exists(/databases/$(database)/documents/editors/$(email()));
+    }
+    function isEditor() { return isMember() || isAdmin() || isLegacyEditor(); }
+    function teamCode() { return get(/databases/$(database)/documents/config/team).data.code; }
+    function validMember(d) {
+      return d.keys().hasOnly(['name','role','code','at'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 40
+        && ((d.role in ['musico','sonidista'] && d.code == teamCode())
+            || (d.role == 'lider' && isAdmin()));
     }
 
-    // Cualquiera puede ver canciones y servicios y seguir al líder; solo el equipo edita.
+    // Todos ven canciones y servicios; músicos, sonidistas y el líder los editan.
     match /songs/{id}    { allow read: if true; allow write: if isEditor(); }
     match /services/{id} { allow read: if true; allow write: if isEditor(); }
-    match /live/{id}     { allow read: if true; allow write: if isEditor(); }
+    // Solo el líder dirige en vivo; todos lo siguen.
+    match /live/{id}     { allow read: if true; allow write: if isAdmin(); }
 
-    // Lista de editores: la ve quien tenga sesión; solo el administrador la cambia.
+    // Miembros del equipo: cada uno crea su propia ficha con la clave; el líder puede quitar a cualquiera.
+    match /members/{uid} {
+      allow read: if signedIn();
+      allow create, update: if request.auth.uid == uid && validMember(request.resource.data);
+      allow delete: if request.auth.uid == uid || isAdmin();
+    }
+    // Clave del equipo: solo el líder la ve y la cambia.
+    match /config/team { allow read, write: if isAdmin(); }
+
+    // Sistema anterior de editores por correo.
     match /editors/{mail} { allow read: if signedIn(); allow write: if isAdmin(); }
-
-    // La app lee este documento para saber si la persona es administradora.
     match /admin/check { allow read: if isAdmin(); }
   }
 }

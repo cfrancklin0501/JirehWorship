@@ -1,6 +1,6 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import {initializeFirestore,getFirestore,persistentLocalCache,persistentSingleTabManager,memoryLocalCache,collection,doc,onSnapshot,setDoc,updateDoc,deleteDoc,writeBatch,getDoc} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
-import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut,signInAnonymously} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {firebaseConfig} from './firebase-config.js';
 /* ---------- utilidades ---------- */
 const $=id=>document.getElementById(id);
@@ -123,11 +123,14 @@ function convertAbove(text){
 /* ---------- estado ---------- */
 const S={view:'lib',songs:new Map(),services:new Map(),live:null,q:'',svcId:null,editId:null,player:null,localKey:{},
   inst:lsGet('inst','ac'),nota:lsGet('nota','en'),fs:+lsGet('fs','24')||24,lyr:lsGet('lyr','0')==='1',follow:lsGet('follow','1')==='1',
-  leading:false,paused:false,cardKey:{},keyFilter:'',oq:'',odraft:null,ck:{pc:7,minor:false},det:new Set(),playing:null,user:null,editors:new Set(),peers:0,dbState:'loading',songsReady:false,svcsReady:false};
+  leading:false,paused:false,cardKey:{},keyFilter:'',oq:'',odraft:null,ck:{pc:7,minor:false},det:new Set(),playing:null,user:null,admin:false,member:null,members:new Map(),teamCode:'',lastStart:null,authReady:false,editors:new Set(),peers:0,dbState:'loading',songsReady:false,svcsReady:false};
 let db=null,wake=null,auth=null,fsdb=null;
 const myMail=()=>String(S.user&&S.user.email||'').toLowerCase();
 const isAdmin=()=>!!(S.user&&S.admin);
-const canEdit=()=>!!(S.user&&(S.admin||S.editors.has(myMail())));
+const ROLES={lider:'Líder de alabanza',musico:'Músico',sonidista:'Sonidista',ver:'Congregación'};
+const canEdit=()=>!!(S.user&&(S.admin||(S.member&&/^(musico|sonidista)$/.test(S.member.role))||S.editors.has(myMail())));
+const myName=()=>S.member&&S.member.name||(S.admin&&S.user&&(S.user.displayName||'').split(' ')[0])||lsGet('name','');
+const myRole=()=>S.admin?'lider':S.member?S.member.role:lsGet('role','');
 const songsSorted=()=>[...S.songs.values()].sort((a,b)=>String(a.title||'').localeCompare(String(b.title||''),'es'));
 const svcsSorted=()=>[...S.services.values()].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
 function fmtDate(d){const m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);if(!m)return'Sin fecha';return new Date(+m[1],m[2]-1,+m[3]).toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}
@@ -137,7 +140,7 @@ const chains={};function queue(path,fn){chains[path]=(chains[path]||Promise.reso
 /* ---------- vistas ---------- */
 const NAVS=['lib','svcs','online','circle','team'];
 function setNav(){
-  const ac=$('acct');if(ac)ac.textContent=S.user?(S.user.displayName||S.user.email||'').split(/[ @]/)[0]:'Entrar';
+  const ac=$('acct');if(ac)ac.textContent=myName()?myName()+(ROLES[myRole()]?' · '+ROLES[myRole()]:''):'Entrar';
   const tm=$('nav-team');if(tm)tm.hidden=!isAdmin();
   const cur=S.view==='edit'?'lib':S.view==='svc'?'svcs':S.view;
   NAVS.forEach(v=>{const b=$('nav-'+v);if(b)b.classList.toggle('on',v===cur)});
@@ -197,7 +200,7 @@ function viewSvc(){
   const v=S.services.get(S.svcId);if(!v)return`<div class="empty">Este servicio ya no existe. <button data-act="nav" data-v="svcs">Volver</button></div>`;
   const items=v.items||[];
   return`<section class="hero"><button data-act="nav" data-v="svcs">‹ Servicios</button><h1 style="margin-top:16px">${esc(v.name||'Servicio')}</h1><p>${esc(fmtDate(v.date))} · ${items.length} canciones</p>
-   <div class="row"><button data-act="rehearse" ${items.length?'':'disabled'}><svg><use href="#i-play"/></svg>Ensayar</button>${canEdit()?`<button class="pri" data-act="lead" ${items.length?'':'disabled'}><span class="dot"></span>Dirigir en vivo</button>`:''}</div></section>
+   <div class="row"><button data-act="rehearse" ${items.length?'':'disabled'}><svg><use href="#i-play"/></svg>Ensayar</button>${isAdmin()?`<button class="pri" data-act="lead" ${items.length?'':'disabled'}><span class="dot"></span>Dirigir en vivo</button>`:'<span class="note">Cuando el líder empiece en vivo, tu pantalla lo seguirá sola.</span>'}</div></section>
    <div class="fs0"><div class="panel form" style="margin-bottom:18px"><label class="w2">Nombre<input id="svName" value="${esc(v.name)}"></label><label>Fecha<input id="svDate" type="date" value="${esc(v.date)}"></label><label>Notas<input id="svNotes" value="${esc(v.notes||'')}" placeholder="Ej. Santa Cena"></label></div>
    <div class="setlist">${items.map((it,i)=>{const s=S.songs.get(it.songId);return`<div class="item"><div class="n">${i+1}</div><div class="t"><b>${esc(s?s.title:'Canción eliminada')}</b><span>${esc(s?s.artist:'')}${s?' · original '+esc(keyLabel(s.key)):''}</span></div>
      <div class="ctl"><select data-act="it-key" data-i="${i}" aria-label="Tono">${s?keyOptions(s.key,it.key||s.key):''}</select><input data-act="it-who" data-i="${i}" value="${esc(it.who||'')}" placeholder="Voz / quién dirige" aria-label="Quién canta"><button data-act="it-up" data-i="${i}" aria-label="Subir" ${i?'':'disabled'}>↑</button><button data-act="it-down" data-i="${i}" aria-label="Bajar" ${i<items.length-1?'':'disabled'}>↓</button><button class="pri" data-act="it-play" data-i="${i}" aria-label="Abrir"><svg><use href="#i-play"/></svg></button><button class="ghost" data-act="it-del" data-i="${i}" aria-label="Quitar">✕</button></div></div>`}).join('')||'<div class="empty">Agrega las canciones de este servicio.</div>'}</div>
@@ -360,11 +363,12 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 const isLeader=()=>S.leading&&S.live&&S.live.leader===tabId&&S.live.active;
 function validLive(d){return d&&typeof d==='object'&&typeof d.serviceId==='string'&&Number.isInteger(d.idx)&&typeof d.t==='number'}
 function writeLive(d){S.live=d;updateLive();if(db)queue('live',()=>db.doc('live/now').set(d))}
-function startLead(serviceId,idx){S.leading=true;S.follow=true;writeLive({active:true,serviceId,idx,leader:tabId,scroll:0,t:Date.now()})}
+function startLead(serviceId,idx){if(!isAdmin()){toast('Solo el líder de alabanza puede dirigir en vivo.');return}S.leading=true;S.follow=true;const now=Date.now();S.lastStart=now;writeLive({active:true,serviceId,idx,leader:tabId,leaderName:myName()||'El líder',start:now,scroll:0,t:now})}
 function stopLead(){if(S.live)writeLive({...S.live,active:false,t:Date.now()});S.leading=false}
 function onLive(d,src){
   if(!validLive(d))return;
   const prev=S.live;S.live=d;if(S.leading&&d.leader!==tabId)S.leading=false;
+  if(d.active&&d.leader!==tabId&&d.start&&d.start!==S.lastStart){S.lastStart=d.start;S.follow=true;S.paused=false;lsSet('follow','1');S.player=null}
   if(d.active&&S.follow&&d.leader!==tabId){
     const same=S.player&&S.player.serviceId===d.serviceId&&S.player.idx===d.idx;
     if(!same){if(S.services.has(d.serviceId)){S.player={serviceId:d.serviceId,idx:d.idx};S.paused=false;renderPlayer();scrollTo(d.scroll||0)}}
@@ -390,9 +394,9 @@ function updateLive(){
   const bar=$('livebar'),pl=$('plive');const on=S.live&&S.live.active;
   let h='';
   if(on&&isLeader())h=`<span class="dot"></span> Estás dirigiendo ${liveText()} <button data-act="stop-lead">Terminar</button>`;
-  else if(on)h=`<span class="dot"></span> En vivo: ${liveText()} ${S.follow?'<button data-act="unfollow">Dejar de seguir</button>':'<button data-act="follow">Seguir al líder</button>'}`;
+  else if(on)h=`<span class="dot"></span> ${S.live.leaderName?esc(S.live.leaderName)+' dirige ':'En vivo: '}${liveText()} ${S.follow?'<button data-act="unfollow">Dejar de seguir</button>':'<button data-act="follow">Seguir al líder</button>'}`;
   bar.hidden=!on||!!S.player;bar.innerHTML=on?`<div class="in">${h}</div>`:'';
-  if(pl){const c=S.player;let p='';if(c&&c.serviceId){if(on&&S.live.serviceId===c.serviceId)p=h;else if(canEdit())p=`<button data-act="lead-here">Dirigir en vivo desde aquí</button>`}else if(on)p=h;pl.innerHTML=p}
+  if(pl){const c=S.player;let p='';if(c&&c.serviceId){if(on&&S.live.serviceId===c.serviceId)p=h;else if(isAdmin())p=`<button data-act="lead-here">Dirigir en vivo desde aquí</button>`}else if(on)p=h;pl.innerHTML=p}
   let fn=document.querySelector('.follownote');
   if(S.paused&&S.player&&on&&!isLeader()){if(!fn){fn=document.createElement('div');fn.className='follownote';document.body.appendChild(fn)}fn.innerHTML='Desplazaste por tu cuenta <button data-act="resume">Volver a seguir</button>'}else if(fn)fn.remove();
 }
@@ -411,7 +415,7 @@ function pickSong(fn){const d=dialog(`<h3>Agregar canción</h3><input id="pq" ty
   draw();$('pq').addEventListener('input',draw);$('pq').focus();d.addEventListener('click',e=>{const x=e.target.closest('[data-x]');if(x){fn(x.dataset.x);d.remove()}})}
 
 /* ---------- escrituras ---------- */
-function need(){if(!db)return false;if(!canEdit()){toast(S.user?'Tu correo aún no está autorizado como editor. Pídele al administrador que te agregue.':'Inicia sesión como editor para hacer cambios.');if(!S.user)loginBox();return false}return true}
+function need(){if(!db)return false;if(!canEdit()){toast('Para agregar o cambiar, entra como músico o sonidista con la clave del equipo.');welcome();return false}return true}
 function saveSong(){if(!need())return;const d={title:$('edTitle').value.trim(),artist:$('edArtist').value.trim(),key:$('edKey').value,bpm:$('edBpm').value.trim(),body:$('edBody').value,updatedAt:Date.now()};
   if(!d.title){toast('Escribe el título.');return}
   const id=S.editId||('s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6));const old=S.songs.get(id);if(!old)d.createdAt=Date.now();else d.createdAt=old.createdAt||Date.now();
@@ -464,7 +468,9 @@ document.addEventListener('click',e=>{
   else if(a==='lyr'){S.lyr=!S.lyr;lsSet('lyr',S.lyr?'1':'0');renderPlayer(true)}
   else if(a==='nota'){S.nota=S.nota==='latin'?'en':'latin';lsSet('nota',S.nota);renderPlayer(true);if(!S.player)render()}
   else if(a==='chord'){chordBox(b.dataset.c)}
-  else if(a==='acct'){S.user?accountBox():loginBox()}
+  else if(a==='acct'){(S.member||S.admin)?accountBox():welcome()}
+  else if(a==='set-code'){const v=$('tmCode').value.trim();if(v.length<4){toast('Usa al menos 4 letras o números.');return}queue('config',()=>setDoc(doc(fsdb,'config','team'),{code:v,at:Date.now()})).then(()=>{S.teamCode=v;toast('Clave guardada. Compártela con tu equipo.')})}
+  else if(a==='del-mem'){const u=b.dataset.u,m=S.members.get(u);confirmBox('¿Quitar a '+(m?m.name:'esta persona')+' del equipo?','Quitar',()=>queue('members',()=>deleteDoc(doc(fsdb,'members',u))))}
   else if(a==='add-ed'){const i2=$('edMail');const m=i2.value.trim().toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)){toast('Escribe un correo válido.');return}queue('editors',()=>setDoc(doc(fsdb,'editors',m),{addedBy:S.user.email,at:Date.now()}));i2.value=''}
   else if(a==='del-ed'){const m=b.dataset.m;confirmBox('¿Quitar a '+m+' del equipo de editores?','Quitar',()=>queue('editors',()=>deleteDoc(doc(fsdb,'editors',m))))}
   else if(a==='seed')importSeed();
@@ -479,20 +485,46 @@ function scrollTo0(){window.scrollTo(0,0)}
 
 /* ---------- cuenta y equipo ---------- */
 function viewTeam(){
-  if(!isAdmin())return'<div class="empty">Solo el administrador ve esta sección.</div>';
-  const list=[...S.editors].sort();
-  return`<section class="hero"><div class="eyebrow">Administración</div><h1>Equipo</h1><p>Las personas de esta lista pueden crear y editar canciones, planear servicios y dirigir en vivo. Todos los demás pueden ver y seguir al líder sin cuenta.</p></section>
-  <div class="row" style="max-width:640px;margin-bottom:16px"><input id="edMail" type="email" placeholder="correo@ejemplo.com" aria-label="Correo del editor" style="flex:1"><button class="pri" data-act="add-ed">Agregar editor</button></div>
-  <div class="svc" style="max-width:640px">${list.map(m=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div class="t"><b>${esc(m)}</b></div><div class="ctl"><button data-act="del-ed" data-m="${esc(m)}">Quitar</button></div></div>`).join('')||'<div class="empty">Todavía no hay editores. Agrega el correo de cada líder o músico que vaya a editar.</div>'}</div>
-  <p class="note" style="max-width:640px">Cada editor toca «Entrar» y elige su cuenta de Google con ese mismo correo.</p>
+  if(!isAdmin())return'<div class="empty">Solo el líder de alabanza ve esta sección.</div>';
+  const list=[...S.members.entries()].sort((x,y)=>String(x[1].name).localeCompare(String(y[1].name),'es'));
+  const legacy=[...S.editors].sort();
+  return`<section class="hero"><div class="eyebrow">Líder de alabanza</div><h1>Equipo</h1><p>Músicos y sonidistas entran con su nombre, su cargo y la clave del equipo. Pueden agregar canciones y armar servicios. Solo tú diriges en vivo: cuando empiezas, todas las pantallas te siguen.</p></section>
+  <div class="svc" style="max-width:640px;margin-bottom:18px"><div class="item" style="grid-template-columns:minmax(0,1fr) auto;align-items:end"><label class="t"><b>Clave del equipo</b><br><span class="note">Compártela solo con tu equipo. Si la cambias, los que ya entraron siguen dentro.</span><input id="tmCode" value="${esc(S.teamCode)}" placeholder="Ej. jireh2027" aria-label="Clave del equipo" style="margin-top:8px;width:100%"></label><div class="ctl"><button class="pri" data-act="set-code">Guardar clave</button></div></div></div>
+  <h3 style="margin:0 0 10px">Miembros</h3>
+  <div class="svc" style="max-width:640px">${list.map(([u,m])=>`<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div class="t"><b>${esc(m.name)}</b> <span class="note">${esc(ROLES[m.role]||m.role)}</span></div><div class="ctl">${m.role==='lider'?'':`<button data-act="del-mem" data-u="${esc(u)}">Quitar</button>`}</div></div>`).join('')||'<div class="empty">Todavía nadie ha entrado al equipo.</div>'}</div>
+  ${legacy.length?`<p class="note" style="max-width:640px">Editores por correo (sistema anterior): ${legacy.map(esc).join(', ')}</p>`:''}
   <div class="row" style="margin-top:20px"><button data-act="seed">Importar canciones de ejemplo</button></div>`}
-function loginBox(){
-  const d=dialog(`<h3>Entrar al equipo</h3><p class="note">Solo hace falta para editar o dirigir. Para ver las canciones y seguir al líder no necesitas cuenta.</p><div class="row"><button class="pri" data-x="g">Entrar con Google</button><button data-x="close">Cancelar</button></div>`);
+function googleIn(){const prov=new GoogleAuthProvider();prov.setCustomParameters({prompt:'select_account'});
+  return signInWithPopup(auth,prov).catch(er=>{const c=er&&er.code||'';if(/popup-blocked|operation-not-supported|web-storage/.test(c)){lsSet('pending','lider');signInWithRedirect(auth,prov);return null}if(!/popup-closed|cancelled-popup/.test(c))toast(authMsg(er));return null})}
+async function checkAdmin(){try{await getDoc(doc(fsdb,'admin/check'));return true}catch(e){return false}}
+async function becomeLeader(name){const ok=await checkAdmin();if(!ok){toast('Esa cuenta de Google no es la del líder de alabanza.');await signOut(auth);return false}
+  S.admin=true;const n=name||(S.user.displayName||'').split(' ')[0]||'Líder';lsSet('name',n);lsSet('role','lider');lsSet('entered','1');
+  await setDoc(doc(fsdb,'members',S.user.uid),{name:n,role:'lider',at:Date.now()}).catch(()=>{});return true}
+function welcome(){
+  if(document.querySelector('.welcome'))return;
+  const d=dialog(`<div class="welcome"><div class="eyebrow">Bienvenido a</div><h3>Jireh Worship</h3><p class="note">Dinos quién eres para mostrarte lo que te toca.</p>
+  <label>Tu nombre<input id="wName" maxlength="40" autocomplete="name" value="${esc(lsGet('name',''))}" placeholder="Ej. Ana"></label>
+  <label>Cargo en la iglesia<select id="wRole"><option value="musico">Músico</option><option value="sonidista">Sonidista</option><option value="lider">Líder de alabanza</option><option value="ver">Solo quiero ver (congregación)</option></select></label>
+  <label id="wCodeL">Clave del equipo<input id="wCode" autocomplete="off" placeholder="Te la da el líder de alabanza"></label>
+  <p class="note" id="wHint"></p>
+  <div class="row"><button class="pri" data-x="go">Entrar</button>${lsGet('entered','')?'<button data-x="close">Cancelar</button>':''}</div></div>`);
+  const r=$('wRole');const pr=lsGet('role','');if(ROLES[pr])r.value=pr;
+  const upd=()=>{const v=r.value;$('wCodeL').hidden=!/^(musico|sonidista)$/.test(v);$('wHint').textContent=v==='lider'?'Para proteger la app, el líder confirma con su cuenta de Google.':v==='ver'?'Podrás ver canciones y servicios, y seguir al líder en vivo.':'Podrás agregar canciones y armar servicios.'};
+  r.addEventListener('change',upd);upd();
   d.addEventListener('click',async e=>{const x=e.target.closest('[data-x]');if(!x)return;if(x.dataset.x==='close'){d.remove();return}
-    const prov=new GoogleAuthProvider();prov.setCustomParameters({prompt:'select_account'});
-    try{await signInWithPopup(auth,prov);d.remove();toast('Bienvenido')}catch(er){const c=er&&er.code||'';if(/popup-blocked|operation-not-supported|web-storage/.test(c)){signInWithRedirect(auth,prov)}else if(!/popup-closed|cancelled-popup/.test(c))toast(authMsg(er))}})}
-function accountBox(){const u=S.user;const d=dialog(`<h3>${esc(u.displayName||u.email)}</h3><p class="note">${esc(u.email)}<br>${canEdit()?(isAdmin()?'Administrador: puedes editar y manejar el equipo.':'Editor: puedes editar y dirigir.'):'Tu correo no está en la lista de editores. Pídele al administrador que te agregue.'}</p><div class="row"><button data-x="out">Salir</button><button class="pri" data-x="close">Cerrar</button></div>`);
-  d.addEventListener('click',async e=>{const x=e.target.closest('[data-x]');if(!x)return;if(x.dataset.x==='out'){await signOut(auth);d.remove()}else d.remove()})}
+    const name=$('wName').value.trim().replace(/\s+/g,' ').slice(0,40),role=r.value;
+    if(!name){toast('Escribe tu nombre.');$('wName').focus();return}
+    x.disabled=true;try{
+      if(role==='ver'){if(S.user)await signOut(auth);lsSet('name',name);lsSet('role','ver');lsSet('entered','1');d.remove();setNav();toast('Hola, '+name);return}
+      if(role==='lider'){lsSet('name',name);if(!S.user||S.user.isAnonymous){if(S.user)await signOut(auth);const u=await googleIn();if(!u)return}if(await becomeLeader(name)){d.remove();toast('Bienvenido, '+name);render()}return}
+      const code=$('wCode').value.trim();if(!code){toast('Escribe la clave del equipo.');$('wCode').focus();return}
+      if(S.user&&!S.user.isAnonymous)await signOut(auth);
+      if(!S.user)await signInAnonymously(auth);
+      await setDoc(doc(fsdb,'members',auth.currentUser.uid),{name,role,code,at:Date.now()});
+      S.member={name,role};lsSet('name',name);lsSet('role',role);lsSet('entered','1');d.remove();toast('Bienvenido, '+name);render()
+    }catch(er){const c=er&&er.code||'';toast(/permission/.test(c)?'La clave no es correcta. Pídesela al líder de alabanza.':/admin-restricted|operation-not-allowed/.test(c)?'Falta activar el acceso de invitados en Firebase.':authMsg(er))}finally{x.disabled=false}})}
+function accountBox(){const d=dialog(`<h3>${esc(myName()||'Equipo')}</h3><p class="note">${esc(ROLES[myRole()]||'')}<br>${isAdmin()?'Administras la app y diriges en vivo.':canEdit()?'Puedes agregar canciones y armar servicios. Cuando el líder dirige, tu pantalla lo sigue.':'Puedes ver y seguir al líder.'}</p><div class="row"><button data-x="out">Cambiar de persona</button><button class="pri" data-x="close">Cerrar</button></div>`);
+  d.addEventListener('click',async e=>{const x=e.target.closest('[data-x]');if(!x)return;d.remove();if(x.dataset.x==='out'){if(S.member&&S.user)await deleteDoc(doc(fsdb,'members',S.user.uid)).catch(()=>{});await signOut(auth);S.member=null;S.admin=false;lsSet('entered','');lsSet('role','');setNav();if(S.view==='team')S.view='lib';render();welcome()}})}
 function authMsg(e){const c=e&&e.code||'';if(/unauthorized-domain/.test(c))return'Este dominio no está autorizado en Firebase (Authentication › Configuración › Dominios autorizados).';if(/network/.test(c))return'Sin conexión a internet.';if(/too-many-requests/.test(c))return'Demasiados intentos. Espera unos minutos.';return'No se pudo entrar: '+c}
 async function importSeed(){if(!need())return;try{const r=await fetch('./seed.json');const data=await r.json();const b=writeBatch(fsdb);let n=0;
   for(const[id,d]of Object.entries(data.songs||{}))if(!S.songs.has(id)){b.set(doc(fsdb,'songs',id),d);n++}
@@ -514,10 +546,16 @@ async function connect(){
   db={collection:p=>({onSnapshot:(n,e)=>onSnapshot(collection(fsdb,p),n,e)}),
       doc:p=>({set:d=>setDoc(doc(fsdb,p),d),update:d=>updateDoc(doc(fsdb,p),d),delete:()=>deleteDoc(doc(fsdb,p)),onSnapshot:(n,e)=>onSnapshot(doc(fsdb,p),s=>n({exists:s.exists(),data:()=>s.data(),metadata:s.metadata}),e)})};
   auth=getAuth(app);let unEd=null;
-  getRedirectResult(auth).catch(er=>toast(authMsg(er)));
-  onAuthStateChanged(auth,u=>{S.user=u||null;S.admin=false;if(u)getDoc(doc(fsdb,'admin/check')).then(()=>{S.admin=true;refresh()},()=>{});
-    if(unEd){unEd();unEd=null}S.editors=new Set();
-    if(u)unEd=onSnapshot(collection(fsdb,'editors'),sn=>{S.editors=new Set(sn.docs.map(d=>d.id.toLowerCase()));refresh()},()=>{});
+  getRedirectResult(auth).then(r=>{if(r&&r.user&&lsGet('pending','')==='lider'){lsSet('pending','');becomeLeader(lsGet('name','')).then(()=>refresh())}}).catch(er=>toast(authMsg(er)));
+  let unMe=null,unMs=null;
+  onAuthStateChanged(auth,u=>{S.user=u||null;S.admin=false;S.member=null;S.members=new Map();
+    [unEd,unMe,unMs].forEach(f=>f&&f());unEd=unMe=unMs=null;S.editors=new Set();
+    if(u&&!u.isAnonymous){checkAdmin().then(ok=>{if(!ok)return;S.admin=true;refresh();
+      unMs=onSnapshot(collection(fsdb,'members'),sn=>{S.members=new Map(sn.docs.map(d=>[d.id,d.data()]));if(S.view==='team')refresh()},()=>{});
+      getDoc(doc(fsdb,'config','team')).then(c=>{S.teamCode=c.exists()&&c.data().code||'';if(S.view==='team')refresh()},()=>{})});
+      unEd=onSnapshot(collection(fsdb,'editors'),sn=>{S.editors=new Set(sn.docs.map(d=>d.id.toLowerCase()));refresh()},()=>{})}
+    if(u)unMe=onSnapshot(doc(fsdb,'members',u.uid),sn=>{S.member=sn.exists()?sn.data():null;if(S.member){lsSet('name',S.member.name);lsSet('role',S.member.role)}refresh()},()=>{});
+    if(!S.authReady){S.authReady=true;if(!lsGet('entered','')&&!u)setTimeout(()=>{if(!S.member&&!S.admin)welcome()},400)}
     refresh()});
   const refresh=()=>{setNav();if(S.player)renderPlayer(true);else if(S.view!=='edit'){const f=document.activeElement&&document.activeElement.id;if((S.view==='svc'||S.view==='team')&&document.activeElement.tagName==='INPUT')return;render()}};
   db.collection('songs').onSnapshot(sn=>{S.songs=new Map(sn.docs.map(d=>[d.id,{id:d.id,...d.data()}]));if(!sn.metadata.fromCache){S.songsReady=true;S.dbState='ok';clearTimeout(slow)}refresh()},()=>{S.dbState='none';refresh()});
