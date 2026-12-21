@@ -151,7 +151,7 @@ const norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLo
 const hay=s=>norm(s.title+' '+s.artist+' '+String(s.body||'').replace(/\[[^\]]*\]/g,''));
 const matches=(s,q)=>{const w=norm(q).split(/\s+/).filter(Boolean);if(!w.length)return true;const h=hay(s);return w.every(x=>h.includes(x))};
 const teamKey=s=>s.playKey||s.key;
-const ssLink=q=>`<a href="https://www.cifraclub.com/?q=${encodeURIComponent(q)}" target="_blank" rel="noopener">Buscar «${esc(q)}» en Cifra Club</a> · <a href="https://songselect.ccli.com/search/results?search=${encodeURIComponent(q)}" target="_blank" rel="noopener">en SongSelect (CCLI)</a>`;
+const ssLink=q=>`<a href="https://www.cifraclub.com/?q=${encodeURIComponent(q)}" target="_blank" rel="noopener">Buscar «${esc(q)}» en Cifra Club</a> · <a href="https://acordes.lacuerda.net/busca.php?exp=${encodeURIComponent(q)}" target="_blank" rel="noopener">en LaCuerda</a> · <a href="https://songselect.ccli.com/search/results?search=${encodeURIComponent(q)}" target="_blank" rel="noopener">en SongSelect (CCLI)</a>`;
 function songCards(){
   const q=S.q.trim();const list=songsSorted().filter(s=>matches(s,q));
   if(!list.length)return`<div class="empty">${S.songs.size?'Ninguna canción coincide con la búsqueda.<br><br>'+ssLink(q)+'<br><span class="note">Ábrela, copia la letra con acordes y pégala en «Nueva canción»: se acomoda sola, con su tono.</span>':(S.songsReady?('Todavía no hay canciones.'+(isAdmin()?'<br><br><button class="pri" data-act="seed">Importar canciones de ejemplo</button>':'')):S.dbState==='none'?'No se pudo conectar con la base de datos. Revisa la conexión.':'Cargando el repertorio…')}</div>`;
